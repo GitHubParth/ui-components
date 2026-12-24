@@ -1,112 +1,117 @@
-import React from 'react'
-import { AlertCircle } from 'lucide-react'
+import React, { forwardRef, useId } from 'react'
+import { Loader2 } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { splitFieldProps } from '../internal/fieldProps'
+import { ToggleField, type ToggleProps } from '../internal/ToggleField'
+import { useControllable } from '../internal/useControllable'
 
-export interface SwitchProps {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  label?: string
-  description?: string
-  helperText?: string
-  error?: string
-  disabled?: boolean
-  required?: boolean
-  size?: 'sm' | 'md' | 'lg'
-  containerClassName?: string
-  labelClassName?: string
+export interface SwitchOwnProps extends ToggleProps {
+  checked?: boolean
+  defaultChecked?: boolean
+  onChange?: (checked: boolean) => void
+  /** Shows a spinner in the thumb and blocks changes while a save is in flight. */
+  isLoading?: boolean
+  /** Icon inside the thumb when on. */
+  checkedIcon?: React.ReactNode
+  /** Icon inside the thumb when off. */
+  uncheckedIcon?: React.ReactNode
+  /** Submits `value` (default `"on"`) with a native `<form>` when on. */
+  name?: string
+  value?: string
   switchClassName?: string
-  errorClassName?: string
+  thumbClassName?: string
 }
 
-export const Switch: React.FC<SwitchProps> = ({
-  checked,
-  onChange,
-  label,
-  description,
-  helperText,
-  error,
-  disabled,
-  required,
-  size = 'md',
-  containerClassName = '',
-  labelClassName = '',
-  switchClassName = '',
-  errorClassName = '',
-}) => {
-  const sizeConfig = {
-    sm: {
-      track: 'w-7.5 h-4',
-      thumb: 'w-3 h-3',
-      translate: 'translate-x-3.5',
-    },
-    md: {
-      track: 'w-9 h-5',
-      thumb: 'w-4 h-4',
-      translate: 'translate-x-4',
-    },
-    lg: {
-      track: 'w-11 h-6',
-      thumb: 'w-5 h-5',
-      translate: 'translate-x-5',
-    },
-  }[size]
+export interface SwitchProps
+  extends SwitchOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof SwitchOwnProps | 'type' | 'children'> {}
+
+const SIZE = {
+  sm: { track: 'h-4.5 w-7.5', thumb: 'size-3.5 group-active/toggle:w-4', on: 'translate-x-3 group-active/toggle:translate-x-2.5', icon: '[&_svg]:size-2.5' },
+  md: { track: 'h-5.5 w-9.5', thumb: 'size-4.5 group-active/toggle:w-5.5', on: 'translate-x-4 group-active/toggle:translate-x-3', icon: '[&_svg]:size-3' },
+  lg: { track: 'h-6.5 w-11.5', thumb: 'size-5.5 group-active/toggle:w-6.5', on: 'translate-x-5 group-active/toggle:translate-x-4', icon: '[&_svg]:size-3.5' },
+}
+
+export const Switch = forwardRef<HTMLButtonElement, SwitchProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    description,
+    size = 'md',
+    variant,
+    labelPosition = 'left',
+    checked: checkedProp,
+    defaultChecked = false,
+    onChange,
+    isLoading = false,
+    checkedIcon,
+    uncheckedIcon,
+    name,
+    value = 'on',
+    className,
+    switchClassName,
+    thumbClassName,
+    onClick,
+    ...rest
+  } = control
+
+  const [checked, setChecked] = useControllable(checkedProp, onChange, defaultChecked)
+  const disabled = field.disabled || isLoading
+  const s = SIZE[size]
+  const describedBy = [aria['aria-describedby'], description && `${id}-description`].filter(Boolean).join(' ')
 
   return (
-    <div className={`flex flex-col gap-1 w-full text-left ${containerClassName}`}>
-      <label
-        className={`inline-flex items-start justify-between gap-3.5 cursor-pointer select-none group ${
-          disabled ? 'cursor-not-allowed opacity-50' : ''
-        }`}
-      >
-        {(label || description) && (
-          <div className="flex flex-col">
-            {label && (
-              <span
-                className={`text-xs font-medium text-slate-200 flex items-center gap-1 group-hover:text-white transition-colors ${labelClassName}`}
-              >
-                {label}
-                {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-              </span>
-            )}
-            {description && (
-              <span className="text-xs text-slate-400 font-normal leading-relaxed mt-0.5">
-                {description}
-              </span>
-            )}
-          </div>
+    <ToggleField
+      {...field}
+      id={id}
+      description={description}
+      size={size}
+      variant={variant}
+      labelPosition={labelPosition}
+    >
+      <button
+        {...rest}
+        {...aria}
+        ref={ref}
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-required={field.required || undefined}
+        aria-busy={isLoading || undefined}
+        aria-labelledby={field.label ? `${id}-label` : rest['aria-labelledby']}
+        aria-describedby={describedBy || undefined}
+        disabled={disabled}
+        onClick={(e) => {
+          onClick?.(e)
+          if (!e.defaultPrevented) setChecked(!checked)
+        }}
+        className={cn(
+          'inline-flex shrink-0 cursor-[inherit] items-center rounded-full p-0.5 outline-none transition-colors duration-200 focus-visible:ring-3 focus-visible:ring-ui-accent/30',
+          checked ? 'bg-ui-accent' : 'bg-ui-ink-3/45 group-hover/toggle:bg-ui-ink-3/60',
+          field.error && 'ring-2 ring-ui-danger/60',
+          s.track,
+          className,
+          switchClassName
         )}
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          disabled={disabled}
-          onClick={() => !disabled && onChange(!checked)}
-          className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-all duration-200 ease-in-out focus:outline-none focus:ring-3 focus:ring-blue-500/20 shadow-inner ${
-            sizeConfig.track
-          } ${
-            checked
-              ? 'bg-blue-600 border border-blue-500'
-              : 'bg-slate-800/90 border border-slate-700/80 group-hover:border-slate-600'
-          } ${disabled ? 'opacity-60 cursor-not-allowed' : ''} ${switchClassName}`}
+      >
+        <span
+          className={cn(
+            'flex items-center justify-center rounded-full bg-white text-ui-accent shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-[translate,width] duration-200 ease-[cubic-bezier(0.3,1.3,0.6,1)]',
+            s.thumb,
+            s.icon,
+            checked && s.on,
+            !checked && 'text-slate-500',
+            thumbClassName
+          )}
         >
-          <span
-            className={`pointer-events-none inline-block transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-              sizeConfig.thumb
-            } ${checked ? sizeConfig.translate : 'translate-x-0'}`}
-          />
-        </button>
-      </label>
-
-      {error ? (
-        <div
-          className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn mt-0.5 ${errorClassName}`}
-        >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      ) : helperText ? (
-        <p className="text-xs text-slate-500 mt-0.5 leading-normal">{helperText}</p>
-      ) : null}
-    </div>
+          {isLoading ? <Loader2 aria-hidden="true" className="animate-spin" /> : checked ? checkedIcon : uncheckedIcon}
+        </span>
+      </button>
+      {name && checked && <input type="hidden" name={name} value={value} disabled={field.disabled} />}
+    </ToggleField>
   )
-}
+})
+
+Switch.displayName = 'Switch'

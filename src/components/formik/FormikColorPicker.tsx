@@ -1,24 +1,32 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { ColorPicker, type ColorPickerProps } from '../inputs/ColorPicker'
+import { useBoundField } from './useBoundField'
 
-export interface FormikColorPickerProps extends Omit<ColorPickerProps, 'value' | 'onChange'> {
+export interface FormikColorPickerProps extends Omit<ColorPickerProps, 'name' | 'value' | 'defaultValue'> {
   name: string
 }
 
-export const FormikColorPicker: React.FC<FormikColorPickerProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField(name)
-  const hasError = Boolean(meta.touched && meta.error)
+export const FormikColorPicker = forwardRef<HTMLButtonElement, FormikColorPickerProps>(
+  ({ name, onChange, onOpenChange, error, ...props }, ref) => {
+    const bound = useBoundField<string>(name, error)
+    return (
+      <ColorPicker
+        {...props}
+        ref={ref}
+        name={name}
+        value={bound.value ?? '#2563EB'}
+        error={bound.error}
+        onChange={(value) => {
+          bound.set(value)
+          onChange?.(value)
+        }}
+        onOpenChange={(open) => {
+          bound.settle(open)
+          onOpenChange?.(open)
+        }}
+      />
+    )
+  }
+)
 
-  return (
-    <ColorPicker
-      {...props}
-      value={field.value || '#3B82F6'}
-      onChange={(val) => {
-        helpers.setValue(val)
-        helpers.setTouched(true)
-      }}
-      error={hasError ? meta.error : props.error}
-    />
-  )
-}
+FormikColorPicker.displayName = 'FormikColorPicker'

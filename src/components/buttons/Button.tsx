@@ -1,67 +1,48 @@
-import React, { forwardRef } from 'react'
-import { Loader2 } from 'lucide-react'
+import React, { forwardRef, useEffect, useRef, useState } from 'react'
+import { Check, Loader2, TriangleAlert } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { BUTTON_BASE, BUTTON_VARIANTS, type ButtonSize, type ButtonVariant } from './variants'
 
-export type ButtonVariant =
-  | 'default'
-  | 'primary'
-  | 'destructive'
-  | 'danger'
-  | 'outline'
-  | 'secondary'
-  | 'ghost'
-  | 'link'
-  | 'info'
-  | 'glass'
-  | 'shimmer'
+export type { ButtonSize, ButtonVariant } from './variants'
 
-export type ButtonSize = 'default' | 'xs' | 'sm' | 'md' | 'lg' | 'icon'
-
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonOwnProps {
   variant?: ButtonVariant
   size?: ButtonSize
+  shape?: 'rounded' | 'pill' | 'square'
   isLoading?: boolean
-  loadingText?: string
+  loadingText?: React.ReactNode
+  /** When `onClick` returns a promise, show loading, then a success or error state, by itself. */
+  autoLoading?: boolean
+  successText?: React.ReactNode
+  errorText?: React.ReactNode
   leftIcon?: React.ReactNode
   rightIcon?: React.ReactNode
   fullWidth?: boolean
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void | Promise<unknown>
+  /** Renders a real `<a>` that looks like a button. */
+  href?: string
+  target?: React.HTMLAttributeAnchorTarget
+  rel?: string
+  download?: string | boolean
 }
 
-/**
- * Shadcn UI standard button styling variants with enterprise dark/light compatibility
- */
-const VARIANT_MAP: Record<ButtonVariant, string> = {
-  default:
-    'bg-slate-900 text-slate-50 shadow-xs hover:bg-slate-900/90 dark:bg-slate-50 dark:text-slate-900 dark:hover:bg-slate-50/90 border border-transparent',
-  primary:
-    'bg-blue-600 text-white shadow-xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 border border-transparent focus-visible:ring-blue-500',
-  destructive:
-    'bg-rose-600 text-white shadow-xs hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 border border-transparent focus-visible:ring-rose-500',
-  danger:
-    'bg-rose-600 text-white shadow-xs hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 border border-transparent focus-visible:ring-rose-500',
-  outline:
-    'border border-slate-200 bg-white shadow-xs hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-800 dark:hover:text-slate-50 text-slate-700 dark:text-slate-200',
-  secondary:
-    'bg-slate-100 text-slate-900 shadow-xs hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-700/80 border border-transparent',
-  ghost:
-    'hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-50 text-slate-600 dark:text-slate-400 border border-transparent',
-  link:
-    'text-blue-600 underline-offset-4 hover:underline dark:text-blue-400 p-0 h-auto font-medium shadow-none border-none bg-transparent',
-  info:
-    'bg-sky-600 text-white shadow-xs hover:bg-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 border border-transparent focus-visible:ring-sky-500',
-  glass:
-    'bg-slate-800/60 backdrop-blur-md border border-slate-700/60 text-slate-100 hover:bg-slate-800/80 shadow-xs',
-  shimmer:
-    'relative bg-slate-900 text-slate-100 border border-slate-800 hover:border-slate-700 shadow-xs overflow-hidden dark:bg-slate-950',
+export interface ButtonProps
+  extends ButtonOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof ButtonOwnProps> {}
+
+const SIZE: Record<ButtonSize, string> = {
+  xs: 'h-7 gap-1.5 px-2.5 text-xs [&_svg]:size-3.5',
+  sm: 'h-8 gap-1.5 px-3 text-[13px] [&_svg]:size-3.5',
+  default: 'h-9 gap-2 px-4 text-sm [&_svg]:size-4',
+  md: 'h-9 gap-2 px-4 text-sm [&_svg]:size-4',
+  lg: 'h-11 gap-2 px-5.5 text-[15px] [&_svg]:size-4.5',
+  icon: 'size-9 p-0 text-sm [&_svg]:size-4',
 }
 
-const SIZE_MAP: Record<ButtonSize, string> = {
-  default: 'h-9 px-4 py-2 text-sm',
-  xs: 'h-7 px-2.5 text-xs',
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-9 px-4 py-2 text-sm',
-  lg: 'h-10.5 px-6 text-base',
-  icon: 'h-9 w-9 p-0',
-}
+const SHAPE = { rounded: 'rounded-ui', pill: 'rounded-full', square: 'rounded-none' }
+
+/** How long the success or error state stays before the button returns to normal. */
+const RESULT_MS = 1600
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -69,48 +50,135 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       children,
       variant = 'default',
       size = 'default',
+      shape = 'rounded',
       isLoading = false,
       loadingText,
+      autoLoading = false,
+      successText,
+      errorText,
       leftIcon,
       rightIcon,
       fullWidth = false,
       disabled,
-      className = '',
+      className,
       type = 'button',
+      onClick,
+      href,
+      target,
+      rel,
+      download,
       ...props
     },
     ref
   ) => {
-    const isDisabled = disabled || isLoading
-    const variantClass = VARIANT_MAP[variant] || VARIANT_MAP.default
-    const sizeClass = SIZE_MAP[size] || SIZE_MAP.default
+    const [phase, setPhase] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+    useEffect(() => () => clearTimeout(timer.current), [])
+
+    const loading = isLoading || phase === 'loading'
+    const inactive = disabled || loading
+
+    const finish = (result: 'success' | 'error') => {
+      setPhase(result)
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setPhase('idle'), RESULT_MS)
+    }
+
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      const result = onClick?.(event)
+      if (!autoLoading || !(result instanceof Promise)) return
+      setPhase('loading')
+      result.then(
+        () => finish('success'),
+        (reason) => {
+          finish('error')
+          throw reason // keep the rejection visible to the app's own error reporting
+        }
+      )
+    }
+
+    const classes = cn(
+      BUTTON_BASE,
+      BUTTON_VARIANTS[variant] ?? BUTTON_VARIANTS.default,
+      SIZE[size] ?? SIZE.default,
+      SHAPE[shape],
+      variant === 'link' && 'h-auto px-0',
+      fullWidth && 'w-full',
+      loading && 'disabled:cursor-progress disabled:opacity-80',
+      className
+    )
+
+    let content: React.ReactNode
+    if (loading && loadingText) {
+      content = (
+        <>
+          <Loader2 aria-hidden="true" className="animate-spin" />
+          <span>{loadingText}</span>
+        </>
+      )
+    } else if (phase === 'success' || phase === 'error') {
+      const Icon = phase === 'success' ? Check : TriangleAlert
+      content = (
+        <>
+          <Icon aria-hidden="true" className="[&_path]:animate-ui-check" />
+          <span>{(phase === 'success' ? successText : errorText) ?? children}</span>
+        </>
+      )
+    } else {
+      // While loading without a loadingText the label keeps its space, so the button never resizes.
+      const hidden = loading && 'opacity-0'
+      content = (
+        <>
+          {loading && <Loader2 aria-hidden="true" className="absolute animate-spin" />}
+          {leftIcon && <span className={cn('inline-flex shrink-0', hidden)}>{leftIcon}</span>}
+          {children != null && children !== false && <span className={cn(hidden)}>{children}</span>}
+          {rightIcon && <span className={cn('inline-flex shrink-0', hidden)}>{rightIcon}</span>}
+        </>
+      )
+    }
+
+    const inner = (
+      <>
+        {variant === 'shimmer' && !inactive && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-2/5 animate-ui-shimmer bg-linear-to-r from-transparent via-ui-canvas/25 to-transparent"
+          />
+        )}
+        {content}
+      </>
+    )
+
+    if (href !== undefined) {
+      return (
+        <a
+          {...(props as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+          ref={ref as unknown as React.Ref<HTMLAnchorElement>}
+          href={inactive ? undefined : href}
+          target={target}
+          rel={rel ?? (target === '_blank' ? 'noreferrer' : undefined)}
+          download={download}
+          aria-disabled={inactive || undefined}
+          aria-busy={loading || undefined}
+          onClick={handleClick as unknown as React.MouseEventHandler<HTMLAnchorElement>}
+          className={classes}
+        >
+          {inner}
+        </a>
+      )
+    }
 
     return (
       <button
+        {...props}
         ref={ref}
         type={type}
-        disabled={isDisabled}
-        className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer active:scale-[0.98] shrink-0 ${variantClass} ${sizeClass} ${
-          fullWidth ? 'w-full' : ''
-        } ${className}`}
-        {...props}
+        disabled={inactive}
+        aria-busy={loading || undefined}
+        onClick={handleClick}
+        className={classes}
       >
-        {variant === 'shimmer' && !isDisabled && (
-          <span className="absolute inset-0 w-1/2 h-full bg-linear-to-r from-transparent via-white/10 to-transparent animate-shimmer pointer-events-none" />
-        )}
-
-        {isLoading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin shrink-0 text-current" />
-            <span>{loadingText || children}</span>
-          </>
-        ) : (
-          <>
-            {leftIcon && <span className="inline-flex shrink-0">{leftIcon}</span>}
-            {children && <span>{children}</span>}
-            {rightIcon && <span className="inline-flex shrink-0">{rightIcon}</span>}
-          </>
-        )}
+        {inner}
       </button>
     )
   }

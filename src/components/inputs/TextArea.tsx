@@ -1,102 +1,106 @@
-import React, { forwardRef } from 'react'
-import { AlertCircle } from 'lucide-react'
+import React, { forwardRef, useId, useLayoutEffect, useState } from 'react'
+import { cn } from '../internal/cn'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import { controlClass, type ControlProps, type FieldProps } from '../internal/fieldStyles'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
-export interface TextAreaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
-  label?: string
-  helperText?: string
-  error?: string
-  required?: boolean
-  containerClassName?: string
-  labelClassName?: string
+export interface TextAreaOwnProps extends FieldProps, ControlProps {
   textareaClassName?: string
-  errorClassName?: string
   showCount?: boolean
   maxLength?: number
+  /** Grow with the content instead of scrolling. */
+  autoResize?: boolean
+  /** Upper limit for `autoResize`, in rows. */
+  maxRows?: number
+  resize?: 'none' | 'vertical' | 'horizontal' | 'both'
 }
 
-export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
-  (
-    {
-      label,
-      helperText,
-      error,
-      required,
-      className = '',
-      containerClassName = '',
-      labelClassName = '',
-      textareaClassName = '',
-      errorClassName = '',
-      disabled,
-      id,
-      value,
-      maxLength,
-      showCount,
-      ...props
-    },
-    ref
-  ) => {
-    const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined)
-    const currentLength = typeof value === 'string' ? value.length : 0
-    const isNearLimit = maxLength ? currentLength >= maxLength * 0.9 : false
+export interface TextAreaProps
+  extends TextAreaOwnProps,
+    Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, keyof TextAreaOwnProps> {}
 
-    return (
-      <div className={`flex flex-col gap-1.5 w-full text-left ${containerClassName}`}>
-        <div className="flex items-center justify-between">
-          {label && (
-            <label
-              htmlFor={inputId}
-              className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-                disabled ? 'opacity-60 cursor-not-allowed' : ''
-              } ${labelClassName}`}
-            >
-              {label}
-              {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-            </label>
-          )}
+const RESIZE = { none: 'resize-none', vertical: 'resize-y', horizontal: 'resize-x', both: 'resize' }
 
-          {showCount && maxLength && (
-            <span
-              className={`text-xs font-mono transition-colors ${
-                isNearLimit ? 'text-amber-400 font-medium' : 'text-slate-400'
-              }`}
-            >
-              {currentLength}/{maxLength}
-            </span>
-          )}
-        </div>
+export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    showCount,
+    maxLength,
+    autoResize = false,
+    maxRows,
+    resize = autoResize ? 'none' : 'vertical',
+    size,
+    variant,
+    rows = 4,
+    className,
+    textareaClassName,
+    onChange,
+    ...rest
+  } = control
 
-        <textarea
-          ref={ref}
-          id={inputId}
-          disabled={disabled}
-          value={value}
-          maxLength={maxLength}
-          aria-invalid={!!error}
-          className={`w-full bg-slate-900/80 text-slate-100 text-xs sm:text-sm rounded-lg border px-3.5 py-2.5 min-h-24 transition-all duration-200 outline-none placeholder:text-slate-500 resize-y shadow-xs leading-relaxed border-slate-800 hover:border-slate-700 focus:border-blue-500/80 focus:ring-3 focus:ring-blue-500/15 focus:bg-slate-900 ${
-            error
-              ? 'border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/20 text-rose-50 placeholder:text-rose-300/40 bg-rose-950/10'
-              : ''
-          } ${
-            disabled
-              ? 'opacity-50 cursor-not-allowed bg-slate-900/40 border-slate-800/60 text-slate-500 shadow-none'
-              : ''
-          } ${textareaClassName} ${className}`}
-          {...props}
-        />
+  const ownRef = useForwardedRef<HTMLTextAreaElement>(ref)
+  const [draft, setDraft] = useState(String(rest.defaultValue ?? ''))
+  const text = rest.value !== undefined ? String(rest.value ?? '') : draft
+  const nearLimit = maxLength !== undefined && text.length >= maxLength * 0.9
 
-        {error ? (
-          <div
-            className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
-          >
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        ) : helperText ? (
-          <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-        ) : null}
-      </div>
-    )
-  }
-)
+  useLayoutEffect(() => {
+    const el = ownRef.current
+    if (!el || !autoResize) return
+    el.style.height = 'auto'
+    const style = getComputedStyle(el)
+    const chrome = el.offsetHeight - el.clientHeight
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+    const limit = maxRows ? parseFloat(style.lineHeight) * maxRows + padding + chrome : Infinity
+    const wanted = el.scrollHeight + chrome
+    el.style.height = `${Math.min(wanted, limit)}px`
+    el.style.overflowY = wanted > limit ? 'auto' : 'hidden'
+  }, [ownRef, text, autoResize, maxRows])
+
+  const counter = showCount && (
+    <span className={cn('tabular-nums', nearLimit && 'font-medium text-ui-warning-ink')}>
+      {text.length}
+      {maxLength !== undefined && ` / ${maxLength}`}
+    </span>
+  )
+
+  return (
+    <Field
+      {...field}
+      labelAddon={
+        field.labelAddon || counter ? (
+          <span className="flex items-baseline gap-3">
+            {field.labelAddon}
+            {counter}
+          </span>
+        ) : undefined
+      }
+    >
+      <textarea
+        {...rest}
+        {...aria}
+        ref={ownRef}
+        id={id}
+        rows={rows}
+        maxLength={maxLength}
+        required={field.required}
+        disabled={field.disabled}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          onChange?.(e)
+        }}
+        className={cn(
+          controlClass({ size, variant, invalid: Boolean(field.error), disabled: field.disabled }),
+          'ui-scroll block py-2 leading-6',
+          RESIZE[resize],
+          textareaClassName,
+          className
+        )}
+      />
+    </Field>
+  )
+})
 
 TextArea.displayName = 'TextArea'

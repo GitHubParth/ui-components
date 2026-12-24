@@ -1,282 +1,318 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { ChevronDown, Check, AlertCircle, Search, X } from 'lucide-react'
+import React, { forwardRef, useId, useRef, useState } from 'react'
+import { ChevronDown, X } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import { controlClass, INNER_BUTTON, type ControlProps, type FieldProps } from '../internal/fieldStyles'
+import { visibleOptions } from '../internal/filterOptions'
+import { OptionList, type BaseOption } from '../internal/OptionList'
+import { Popover } from '../internal/Popover'
+import { useControllable } from '../internal/useControllable'
+import { useListbox } from '../internal/useListbox'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
-export interface MultiSelectOption {
-  value: string
-  label: string
-  description?: string
-  icon?: React.ReactNode
+export interface MultiSelectOption extends BaseOption {
+  /** Any CSS color. Draws a small dot on the selected tag. */
   badgeColor?: string
-  disabled?: boolean
 }
 
-export interface MultiSelectProps {
+export interface MultiSelectOwnProps extends FieldProps, ControlProps {
   options: MultiSelectOption[]
-  value: string[]
-  onChange: (value: string[]) => void
-  label?: string
+  value?: string[]
+  defaultValue?: string[]
+  onChange?: (value: string[], options: MultiSelectOption[]) => void
   placeholder?: string
-  helperText?: string
-  error?: string
-  required?: boolean
-  disabled?: boolean
+  leftIcon?: React.ReactNode
   searchable?: boolean
+  searchPlaceholder?: string
+  onSearchChange?: (query: string) => void
+  filterOption?: (option: MultiSelectOption, query: string) => boolean
+  clearable?: boolean
+  /** Tags shown before the rest collapse into "+N". */
   maxVisibleTags?: number
-  containerClassName?: string
-  labelClassName?: string
+  /** Upper limit on how many options can be chosen. */
+  maxSelected?: number
+  showSelectAll?: boolean
+  isLoading?: boolean
+  emptyMessage?: React.ReactNode
+  renderOption?: (option: MultiSelectOption, state: { selected: boolean; active: boolean }) => React.ReactNode
+  renderTag?: (option: MultiSelectOption, remove: () => void) => React.ReactNode
+  /** Submits one entry per value with a native `<form>`. */
+  name?: string
+  maxMenuHeight?: number
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   buttonClassName?: string
+  tagClassName?: string
   menuClassName?: string
-  errorClassName?: string
 }
 
-export const MultiSelect: React.FC<MultiSelectProps> = ({
-  options,
-  value = [],
-  onChange,
-  label,
-  placeholder = 'Select multiple...',
-  helperText,
-  error,
-  required,
-  disabled,
-  searchable = true,
-  maxVisibleTags = 3,
-  containerClassName = '',
-  labelClassName = '',
-  buttonClassName = '',
-  menuClassName = '',
-  errorClassName = '',
-}) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const dropdownRef = useRef<HTMLDivElement>(null)
+export interface MultiSelectProps
+  extends MultiSelectOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof MultiSelectOwnProps | 'type' | 'children'> {}
 
-  const selectedOptions = options.filter((opt) => value.includes(opt.value))
+const NONE: string[] = []
 
-  const filteredOptions = searchable
-    ? options.filter(
-        (opt) =>
-          opt.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          opt.description?.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : options
+export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    options,
+    value: valueProp,
+    defaultValue = NONE,
+    onChange,
+    placeholder = 'Select options',
+    leftIcon,
+    searchable = true,
+    searchPlaceholder = 'Search',
+    onSearchChange,
+    filterOption,
+    clearable = true,
+    maxVisibleTags = 3,
+    maxSelected,
+    showSelectAll = maxSelected === undefined,
+    isLoading,
+    emptyMessage = 'No options found',
+    renderOption,
+    renderTag,
+    name,
+    maxMenuHeight = 280,
+    open: openProp,
+    onOpenChange,
+    size,
+    variant,
+    className,
+    buttonClassName,
+    tagClassName,
+    menuClassName,
+    onClick,
+    onKeyDown,
+    ...rest
+  } = control
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  const box = useRef<HTMLDivElement>(null)
+  const trigger = useForwardedRef<HTMLButtonElement>(ref)
+  const [value, setValue] = useControllable(valueProp, undefined, defaultValue)
+  const [open, setOpenState] = useControllable(openProp, onOpenChange, false)
+  const [query, setQueryState] = useState('')
 
-  const toggleOption = (optValue: string) => {
-    if (value.includes(optValue)) {
-      onChange(value.filter((v) => v !== optValue))
-    } else {
-      onChange([...value, optValue])
-    }
+  const setQuery = (next: string) => {
+    setQueryState(next)
+    onSearchChange?.(next)
+  }
+  const setOpen = (next: boolean) => {
+    if (next === open) return
+    if (!next && query) setQuery('')
+    setOpenState(next)
   }
 
-  const removeOption = (e: React.MouseEvent, optValue: string) => {
-    e.stopPropagation()
-    onChange(value.filter((v) => v !== optValue))
+  const isFull = maxSelected !== undefined && value.length >= maxSelected
+  const selected = options.filter((o) => value.includes(o.value))
+  // At the limit, only already-chosen options stay clickable (to be removed).
+  const visible = visibleOptions(options, searchable ? query : '', filterOption).map((o) =>
+    isFull && !value.includes(o.value) ? { ...o, disabled: true } : o
+  )
+
+  const commit = (next: string[]) => {
+    setValue(next)
+    onChange?.(next, options.filter((o) => next.includes(o.value)))
+  }
+  const remove = (v: string) => commit(value.filter((x) => x !== v))
+  const toggle = (option: MultiSelectOption) =>
+    value.includes(option.value) ? remove(option.value) : commit([...value, option.value])
+
+  const enabled = options.filter((o) => !o.disabled).map((o) => o.value)
+  const allSelected = enabled.length > 0 && enabled.every((v) => value.includes(v))
+  const toggleAll = () => {
+    // Disabled options keep whatever state they have.
+    const locked = value.filter((v) => !enabled.includes(v))
+    commit(allSelected ? locked : [...locked, ...enabled])
   }
 
-  const clearAll = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    onChange([])
-  }
+  const list = useListbox({
+    items: visible,
+    open,
+    setOpen,
+    onPick: toggle,
+    initialIndex: () => visible.findIndex((o) => value.includes(o.value)),
+    typeahead: !searchable,
+  })
 
-  const isAllSelected = options.length > 0 && value.length === options.length
-
-  const toggleSelectAll = () => {
-    if (isAllSelected) {
-      onChange([])
-    } else {
-      onChange(options.filter((o) => !o.disabled).map((o) => o.value))
-    }
-  }
+  const hidden = selected.length - maxVisibleTags
+  const showClear = clearable && selected.length > 0 && !field.disabled
 
   return (
-    <div className={`flex flex-col gap-1.5 w-full text-left relative ${containerClassName}`} ref={dropdownRef}>
-      {label && (
-        <div className="flex items-center justify-between">
-          <label
-            className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-              disabled ? 'opacity-60 cursor-not-allowed' : ''
-            } ${labelClassName}`}
-          >
-            {label}
-            {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-          </label>
-          {selectedOptions.length > 0 && (
-            <span className="text-xs text-slate-400 font-medium">
-              {selectedOptions.length} of {options.length} selected
+    <Field {...field}>
+      <div
+        ref={box}
+        className={cn(
+          controlClass({ size, variant, invalid: Boolean(field.error), disabled: field.disabled, open }),
+          'relative flex items-center gap-2 py-1 has-[[role=combobox]:focus-visible]:border-ui-accent has-[[role=combobox]:focus-visible]:ring-3 has-[[role=combobox]:focus-visible]:ring-ui-accent/20',
+          buttonClassName,
+          className
+        )}
+      >
+        {/* Covers the whole box; tags and icons sit above it and let clicks through. */}
+        <button
+          {...rest}
+          {...aria}
+          ref={trigger}
+          id={id}
+          type="button"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? `${id}-list` : undefined}
+          aria-required={field.required || undefined}
+          aria-activedescendant={open && !searchable && list.activeIndex >= 0 ? `${id}-list-${list.activeIndex}` : undefined}
+          disabled={field.disabled}
+          onClick={(e) => {
+            onClick?.(e)
+            if (open) setOpen(false)
+            else list.show()
+          }}
+          onKeyDown={(e) => {
+            onKeyDown?.(e)
+            if (e.defaultPrevented) return
+            if (e.key === 'Backspace' && value.length > 0) commit(value.slice(0, -1))
+            else list.onKeyDown(e)
+          }}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none"
+        >
+          <span className="sr-only">
+            {selected.length > 0 ? selected.map((o) => o.label).join(', ') : placeholder}
+          </span>
+        </button>
+
+        {leftIcon && (
+          <span className="pointer-events-none relative inline-flex shrink-0 text-ui-ink-3 [&_svg]:size-4">{leftIcon}</span>
+        )}
+        <div className="pointer-events-none relative flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          {selected.length === 0 && (
+            <span aria-hidden="true" className="truncate text-ui-ink-3">
+              {placeholder}
             </span>
           )}
-        </div>
-      )}
-
-      <div>
-        <div
-          onClick={() => !disabled && setIsOpen(!isOpen)}
-          className={`w-full min-h-10.5 flex items-center justify-between bg-slate-900/80 text-slate-100 text-xs sm:text-sm rounded-lg border px-3 py-1.5 transition-all duration-200 outline-none cursor-pointer shadow-xs border-slate-800 hover:border-slate-700 ${
-            isOpen ? 'border-blue-500/80 ring-3 ring-blue-500/15 bg-slate-900' : ''
-          } ${error ? 'border-rose-500/80 ring-rose-500/20 bg-rose-950/10' : ''} ${
-            disabled ? 'opacity-50 cursor-not-allowed bg-slate-900/40 border-slate-800/60 shadow-none' : ''
-          } ${buttonClassName}`}
-        >
-          <div className="flex flex-wrap items-center gap-1.5 flex-1 pr-2 py-0.5">
-            {selectedOptions.length === 0 ? (
-              <span className="text-slate-500 text-xs sm:text-sm pl-1">{placeholder}</span>
+          {selected.slice(0, maxVisibleTags).map((o) =>
+            renderTag ? (
+              <span key={o.value} className="pointer-events-auto inline-flex">
+                {renderTag(o, () => remove(o.value))}
+              </span>
             ) : (
-              <>
-                {selectedOptions.slice(0, maxVisibleTags).map((opt) => (
-                  <span
-                    key={opt.value}
-                    className="inline-flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 text-slate-200 text-xs px-2.5 py-1 rounded-md font-medium shadow-xs"
-                  >
-                    {opt.icon && <span className="w-3.5 h-3.5 text-slate-400 flex items-center">{opt.icon}</span>}
-                    <span className="truncate max-w-30">{opt.label}</span>
-                    {!disabled && (
-                      <button
-                        type="button"
-                        onClick={(e) => removeOption(e, opt.value)}
-                        className="text-slate-400 hover:text-rose-400 focus:outline-none transition-colors p-0.5"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-                {selectedOptions.length > maxVisibleTags && (
-                  <span className="text-xs bg-slate-800 border border-slate-700 text-slate-300 px-2 py-0.5 rounded-md font-mono font-medium">
-                    +{selectedOptions.length - maxVisibleTags} more
-                  </span>
+              <span
+                key={o.value}
+                className={cn(
+                  'inline-flex max-w-full items-center gap-1.5 rounded-ui-sm bg-ui-muted py-0.5 pr-0.5 pl-2 text-[13px] leading-5 text-ui-ink',
+                  variant === 'filled' && 'bg-ui-surface',
+                  field.disabled && 'pr-2',
+                  tagClassName
                 )}
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 text-slate-400 pl-1">
-            {selectedOptions.length > 0 && !disabled && (
-              <button
-                type="button"
-                onClick={clearAll}
-                className="hover:text-slate-200 p-1 rounded-md hover:bg-slate-800 transition-colors"
-                title="Clear all"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <ChevronDown
-              className={`w-4 h-4 transition-transform duration-200 ${
-                isOpen ? 'rotate-180 text-blue-400' : 'text-slate-400'
-              }`}
-            />
-          </div>
+                {o.badgeColor && (
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: o.badgeColor }} />
+                )}
+                {o.icon && <span className="inline-flex shrink-0 text-ui-ink-3 [&_svg]:size-3.5">{o.icon}</span>}
+                <span className="truncate">{o.label}</span>
+                {!field.disabled && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${o.label}`}
+                    onClick={() => remove(o.value)}
+                    className={cn(INNER_BUTTON, 'pointer-events-auto p-0.75')}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </span>
+            )
+          )}
+          {hidden > 0 && (
+            <span className="px-1 text-[13px] text-ui-ink-2 tabular-nums">+{hidden} more</span>
+          )}
         </div>
-
-        {isOpen && (
-          <div
-            className={`absolute z-50 mt-1.5 w-full bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl shadow-xl shadow-black/50 overflow-hidden text-xs sm:text-sm animate-in fade-in-50 zoom-in-95 ${menuClassName}`}
+        {showClear && (
+          <button
+            type="button"
+            aria-label="Clear all"
+            onClick={() => {
+              commit(value.filter((v) => options.find((o) => o.value === v)?.disabled))
+              trigger.current?.focus()
+            }}
+            className={cn(INNER_BUTTON, 'relative')}
           >
-            {searchable && (
-              <div className="p-2 border-b border-slate-800/80 bg-slate-950/50">
-                <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 text-slate-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search scopes or permissions..."
-                    className="w-full bg-slate-900 text-xs text-slate-200 pl-8 pr-7 py-1.5 rounded-lg border border-slate-800 focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/15 focus:outline-none placeholder:text-slate-500"
-                    autoFocus
-                  />
-                  {searchQuery && (
+            <X className="size-3.5" />
+          </button>
+        )}
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none relative size-4 shrink-0 text-ui-ink-3 transition-transform duration-200',
+            open && 'rotate-180'
+          )}
+        />
+
+        {name &&
+          value.map((v) => <input key={v} type="hidden" name={name} value={v} disabled={field.disabled} />)}
+
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchorRef={box}
+          returnFocusRef={trigger}
+          matchWidth
+          className={cn('min-w-56', menuClassName)}
+        >
+          <OptionList
+            id={`${id}-list`}
+            labelledBy={field.label ? `${id}-label` : undefined}
+            multiple
+            options={visible}
+            isSelected={(o) => value.includes(o.value)}
+            activeIndex={list.activeIndex}
+            setActiveIndex={list.setActiveIndex}
+            onPick={toggle}
+            onKeyDown={list.onKeyDown}
+            search={
+              searchable
+                ? {
+                    value: query,
+                    placeholder: searchPlaceholder,
+                    onChange: (q) => {
+                      setQuery(q)
+                      list.setActiveIndex(0)
+                    },
+                  }
+                : undefined
+            }
+            isLoading={isLoading}
+            emptyMessage={emptyMessage}
+            maxHeight={maxMenuHeight}
+            renderOption={renderOption}
+            header={
+              (showSelectAll || maxSelected !== undefined) && (
+                <div className="flex items-center justify-between border-b border-ui-line px-3.5 py-2 text-[13px] text-ui-ink-3">
+                  <span className="tabular-nums">
+                    {value.length}
+                    {maxSelected !== undefined ? ` of ${maxSelected}` : ''} selected
+                  </span>
+                  {showSelectAll && (
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2 text-slate-500 hover:text-slate-300"
+                      onClick={toggleAll}
+                      className="cursor-pointer rounded-ui-sm font-medium text-ui-accent-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ui-accent/50"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      {allSelected ? 'Deselect all' : 'Select all'}
                     </button>
                   )}
                 </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between px-3 py-2 bg-slate-950/30 border-b border-slate-800/80 text-xs text-slate-400 font-medium">
-              <span>{value.length} selected</span>
-              <button
-                type="button"
-                onClick={toggleSelectAll}
-                className="text-blue-400 hover:text-blue-300 font-medium cursor-pointer transition-colors"
-              >
-                {isAllSelected ? 'Deselect All' : 'Select All'}
-              </button>
-            </div>
-
-            <ul className="max-h-60 overflow-y-auto p-1.5 space-y-0.5 focus:outline-none">
-              {filteredOptions.length === 0 ? (
-                <li className="p-3 text-xs text-slate-500 text-center">No matching options</li>
-              ) : (
-                filteredOptions.map((option) => {
-                  const isSelected = value.includes(option.value)
-                  return (
-                    <li
-                      key={option.value}
-                      onClick={() => {
-                        if (option.disabled) return
-                        toggleOption(option.value)
-                      }}
-                      className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none transition-all duration-150 text-xs ${
-                        isSelected
-                          ? 'bg-blue-600/15 text-blue-300 font-medium'
-                          : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
-                      } ${option.disabled ? 'opacity-40 cursor-not-allowed hover:bg-transparent' : ''}`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                            isSelected
-                              ? 'bg-blue-600 border-blue-500 text-white shadow-xs shadow-blue-500/30'
-                              : 'border-slate-700 bg-slate-950/50'
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-2" />}
-                        </div>
-                        {option.icon && <span className="shrink-0 text-slate-400">{option.icon}</span>}
-                        <div className="flex flex-col min-w-0">
-                          <span className="truncate font-medium">{option.label}</span>
-                          {option.description && (
-                            <span className="text-xs text-slate-400 font-normal truncate mt-0.5">
-                              {option.description}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  )
-                })
-              )}
-            </ul>
-          </div>
-        )}
+              )
+            }
+          />
+        </Popover>
       </div>
-
-      {error ? (
-        <div
-          className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
-        >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      ) : helperText ? (
-        <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-      ) : null}
-    </div>
+    </Field>
   )
-}
+})
+
+MultiSelect.displayName = 'MultiSelect'

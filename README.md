@@ -1,523 +1,159 @@
 # @thepadhiar/ui-components
 
-A hand-built React 19 + TypeScript component library for **enterprise dashboards** — buttons, form inputs, modals, avatars, and a full-featured data table. Styled with Tailwind CSS v4, typed end-to-end, and shipped with optional Formik bindings so your forms stay boilerplate-free.
+React components for admin screens: form fields, dialogs, avatars and a data table. Styled with Tailwind CSS 4, typed in TypeScript, with light and dark mode and ready-made Formik fields.
 
-No Radix, no Headless UI, no runtime CSS-in-JS. Every component is plain React with Tailwind utility classes, so it inherits your theme and stays easy to override.
+## Set it up
 
----
-
-## Table of Contents
-
-- [Highlights](#highlights)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Tailwind CSS Setup](#tailwind-css-setup)
-- [Quick Start](#quick-start)
-- [Components](#components)
-  - [Buttons](#buttons)
-  - [Inputs](#inputs)
-  - [Modals](#modals)
-  - [Media](#media)
-  - [DataTable](#datatable)
-  - [Formik Bindings](#formik-bindings)
-- [Styling & Overrides](#styling--overrides)
-- [TypeScript](#typescript)
-- [Full API Reference](#full-api-reference)
-
----
-
-## Highlights
-
-- **27 components** across buttons, inputs, modals, media, and tables
-- **Fully typed** — every prop, option, and callback has an exported interface
-- **Formik-ready** — 9 drop-in wrappers that bind to a field by `name` and surface validation errors automatically
-- **Powerful DataTable** — three visual variants, global search, per-column filters, sorting, and pagination, in either client-side or server-side mode
-- **Controlled-first** — components take `value` + `onChange`, so they compose with any state manager
-- **Accessible defaults** — labels, `aria-*` attributes, keyboard dismissal, and focus rings out of the box
-- **Tree-shakeable ESM** — import only what you use
-
----
-
-## Requirements
-
-| Package | Version | Required? |
-| --- | --- | --- |
-| `react` | `>=18` (built and tested against 19) | Yes |
-| `react-dom` | `>=18` | Yes |
-| `tailwindcss` | `^4` | Yes — components are styled with Tailwind utilities |
-| `lucide-react` | `>=1` | Yes — used for all icons |
-| `formik` | `^2` | Only if you use the `Formik*` components |
-
----
-
-## Installation
+You need React 18 or later and Tailwind CSS 4.
 
 ```bash
-npm install @thepadhiar/ui-components
+npm install @thepadhiar/ui-components lucide-react
 ```
 
-```bash
-pnpm add @thepadhiar/ui-components
-```
-
-```bash
-yarn add @thepadhiar/ui-components
-```
-
-Then install the peer dependencies you don't already have:
-
-```bash
-npm install react react-dom lucide-react tailwindcss @tailwindcss/vite
-```
-
-```bash
-# only needed for the Formik wrappers
-npm install formik
-```
-
----
-
-## Tailwind CSS Setup
-
-This library ships **class names, not a stylesheet**. Tailwind needs to see the package's files so it generates the utilities the components use. Without this step the components render unstyled.
-
-**1. Add the Tailwind plugin** (Vite example — see the [Tailwind docs](https://tailwindcss.com/docs/installation) for Next.js, Astro, and others):
-
-```ts
-// vite.config.ts
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-})
-```
-
-**2. Import Tailwind and register this package as a source** in your global CSS:
+Import the theme after Tailwind in your main CSS file. It holds the colors and animations, and tells Tailwind which classes the components use.
 
 ```css
-/* src/index.css */
 @import "tailwindcss";
-
-/* Path is relative to THIS css file — adjust the ../ depth for your project */
-@source "../node_modules/@thepadhiar/ui-components/dist";
+@import "@thepadhiar/ui-components/styles.css";
 ```
 
-**3. Add the shimmer keyframes** if you plan to use `<Button variant="shimmer" />`:
-
-```css
-@keyframes shimmer-slide {
-  0%   { transform: translateX(-150%) skewX(-20deg); }
-  100% { transform: translateX(250%) skewX(-20deg); }
-}
-
-.animate-shimmer {
-  animation: shimmer-slide 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-```
-
----
-
-## Quick Start
+Then use a component. Everything except the Formik fields comes from the package root.
 
 ```tsx
 import { useState } from 'react'
-import { Button, TextInput, Select, type SelectOption } from '@thepadhiar/ui-components'
-import { Mail, Save } from 'lucide-react'
+import { Mail } from 'lucide-react'
+import { Button, Select, TextInput } from '@thepadhiar/ui-components'
 
-const ROLES: SelectOption[] = [
-  { value: 'admin', label: 'Org Admin', description: 'Full access' },
-  { value: 'viewer', label: 'Viewer' },
+const roles = [
+  { value: 'admin', label: 'Org admin', description: 'Members, teams and roles' },
+  { value: 'viewer', label: 'Viewer', description: 'Read only' },
 ]
 
 export function InviteForm() {
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState('')
+  const [role, setRole] = useState('viewer')
 
   return (
-    <form className="space-y-4 max-w-sm">
+    <form className="flex max-w-sm flex-col gap-4">
       <TextInput
-        label="Work Email"
+        label="Work email"
         type="email"
+        leftIcon={<Mail />}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        leftIcon={<Mail className="w-4 h-4" />}
-        helperText="We'll send the invite here."
         required
-        clearable
-        onClear={() => setEmail('')}
       />
-
-      <Select label="Role" options={ROLES} value={role} onChange={setRole} searchable required />
-
-      <Button type="submit" variant="primary" leftIcon={<Save className="w-4 h-4" />} fullWidth>
-        Send Invite
-      </Button>
+      <Select label="Role" options={roles} value={role} onChange={setRole} />
+      <Button type="submit" variant="primary">Send invite</Button>
     </form>
   )
 }
 ```
 
-Every export comes from the package root:
+## Read the docs
 
-```tsx
-import { Button, Modal, DataTable, FormikTextInput } from '@thepadhiar/ui-components'
-```
+- **Docs site.** Run `npm install` and `npm run dev` in this repository. Every component has a page with a live preview, controls to adjust it, code to copy, examples, and a table of every prop with its allowed values and default.
+- **[COMPONENTS.md](./COMPONENTS.md).** The same reference as one long file.
 
----
+## What is in it
 
-## Components
-
-### Buttons
-
-| Component | Description |
+| For | Use |
 | --- | --- |
-| `Button` | 11 variants, 6 sizes, loading state, icon slots, `fullWidth` |
-| `IconButton` | Icon-only button with `circle` / `square` / `rounded` shapes and a tooltip |
+| Starting an action | `Button`, `IconButton` |
+| Typing | `TextInput`, `TextArea` |
+| Choosing from a list | `Select`, `MultiSelect` |
+| Turning things on and off | `Checkbox`, `Switch` |
+| Picking a date, time or color | `DatePicker`, `TimePicker`, `ColorPicker` |
+| Attaching files | `FileUpload` |
+| Short tasks and questions | `Modal`, `DialogModal`, `DeleteModal`, `InfoModal` |
+| Showing people | `ProfileAvatar` |
+| Records | `DataTable` |
+| Formik forms | `Formik` in front of any input, such as `FormikTextInput` or `FormikDatePicker` |
+
+## Formik fields
+
+Every input also comes connected to Formik. These live in their own entry, so apps without Formik do not need it. Install `formik` and import from `/formik`:
 
 ```tsx
-import { Button, IconButton } from '@thepadhiar/ui-components'
-import { Trash2 } from 'lucide-react'
+import { Form, Formik } from 'formik'
+import { Button } from '@thepadhiar/ui-components'
+import { FormikTextInput } from '@thepadhiar/ui-components/formik'
 
-<Button variant="primary" size="md">Save Changes</Button>
-<Button variant="destructive" isLoading loadingText="Deleting…">Delete</Button>
-<Button variant="outline" fullWidth>Cancel</Button>
-
-<IconButton icon={<Trash2 className="w-4 h-4" />} variant="danger" tooltip="Delete item" />
-```
-
-**`Button` variants:** `default` · `primary` · `destructive` · `danger` · `outline` · `secondary` · `ghost` · `link` · `info` · `glass` · `shimmer`
-**Sizes:** `xs` · `sm` · `default` · `md` · `lg` · `icon`
-
-Both components extend the native `<button>` attributes and forward refs.
-
----
-
-### Inputs
-
-Every input shares the same prop vocabulary: `label`, `helperText`, `error`, `required`, `disabled`, plus per-part class overrides (`containerClassName`, `labelClassName`, …). Passing `error` swaps the field into its error style and renders the message below it.
-
-| Component | Value type | Notes |
-| --- | --- | --- |
-| `TextInput` | `string` | Icon slots, `clearable`, automatic show/hide toggle for `type="password"` |
-| `TextArea` | `string` | Optional `showCount` character counter against `maxLength` |
-| `Select` | `string` | Searchable, clearable dropdown with descriptions, icons, and badges per option |
-| `MultiSelect` | `string[]` | Tag display with `maxVisibleTags` overflow, search, select-all |
-| `Checkbox` | `boolean` | Supports `indeterminate` and a secondary `description` line |
-| `Switch` | `boolean` | `sm` / `md` / `lg` toggle with label and description |
-| `ColorPicker` | `string` (hex) | 24 preset swatches, native color input, copy-hex button |
-| `DatePicker` | `string` (`YYYY-MM-DD`) | Month navigation, `minDate` / `maxDate`, quick presets |
-| `TimePicker` | `string` (`HH:mm`) | Optional `use12Hours` AM/PM UI; value always stored as 24-hour |
-| `FileUpload` | `File[]` | Drag-and-drop, image thumbnails, `maxSizeMB` / `maxFiles` caps |
-
-```tsx
-import { useState } from 'react'
-import { MultiSelect, Switch, DatePicker, FileUpload, type MultiSelectOption } from '@thepadhiar/ui-components'
-
-const PERMISSIONS: MultiSelectOption[] = [
-  { value: 'users:read', label: 'users:read', description: 'Read the user directory' },
-  { value: 'users:delete', label: 'users:delete' },
-]
-
-function Settings() {
-  const [perms, setPerms] = useState<string[]>([])
-  const [mfa, setMfa] = useState(true)
-  const [date, setDate] = useState('')
-  const [files, setFiles] = useState<File[]>([])
-
+export function TeamForm() {
   return (
-    <div className="space-y-5">
-      <MultiSelect
-        label="Permissions"
-        options={PERMISSIONS}
-        value={perms}
-        onChange={setPerms}
-        maxVisibleTags={2}
-        searchable
-      />
-
-      <Switch
-        label="Enforce Two-Factor Authentication"
-        description="Require an OTP on every login."
-        checked={mfa}
-        onChange={setMfa}
-      />
-
-      <DatePicker label="Effective Date" value={date} onChange={setDate} minDate="2026-01-01" required />
-
-      <FileUpload
-        label="Attachments"
-        value={files}
-        onChange={setFiles}
-        accept="image/*,.pdf"
-        maxSizeMB={5}
-        maxFiles={4}
-        multiple
-      />
-    </div>
+    <Formik
+      initialValues={{ team: '' }}
+      validate={(values) => (values.team ? {} : { team: 'Enter a team name.' })}
+      onSubmit={(values) => console.log(values)}
+    >
+      <Form noValidate className="flex max-w-sm flex-col gap-4">
+        <FormikTextInput name="team" label="Team" required />
+        <Button type="submit" variant="primary">Save</Button>
+      </Form>
+    </Formik>
   )
 }
 ```
 
----
+## Dark mode
 
-### Modals
+Light is the default. Put the class `dark` on `<html>`, or on any element, and everything inside switches.
 
-| Component | Use it for |
-| --- | --- |
-| `Modal` | The primitive — custom content, `sm`–`full` sizes, Esc / backdrop dismissal, footer slot |
-| `InfoModal` | Read-only key/value detail cards |
-| `DeleteModal` | Destructive confirmation, optionally gated behind a typed confirmation phrase |
-| `DialogModal` | Confirm/cancel prompts with a themed `success` / `warning` / `info` / `danger` icon |
+```html
+<html class="dark">
+```
 
-```tsx
-import { useState } from 'react'
-import { Modal, DeleteModal, DialogModal, Button } from '@thepadhiar/ui-components'
+## Your brand
 
-function Example() {
-  const [open, setOpen] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+Colors, corners and shadows are CSS variables. Set them after the import and every component follows.
 
-  return (
-    <>
-      <Modal
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        title="Custom Dialog"
-        description="Optional subtitle text"
-        size="lg"
-        footer={<Button variant="primary" onClick={() => setOpen(false)}>Done</Button>}
-      >
-        <p>Any content goes here.</p>
-      </Modal>
-
-      <DeleteModal
-        isOpen={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={handleDelete}
-        itemName="Production Access Policy v2.4"
-        requiredConfirmationText="DELETE"
-      />
-    </>
-  )
+```css
+:root {
+  --ui-accent: #0f766e;
+  --ui-accent-hover: #115e59;
+  --ui-accent-soft: #ccfbf1;
+  --ui-accent-ink: #115e59;
+  --ui-radius: 0.75rem;
 }
 ```
 
-`DialogModal` covers the generic confirm case:
+The Theme page of the docs site lists every variable and writes this block for you.
 
-```tsx
-<DialogModal
-  isOpen={open}
-  onClose={() => setOpen(false)}
-  onConfirm={publish}
-  title="Publish Policy Update?"
-  description="This rolls out instantly to all connected identities."
-  iconType="warning"
-  confirmText="Publish Changes"
-  confirmVariant="primary"
-  isLoading={publishing}
-/>
-```
+## Changing one component
 
----
+- `className` goes on the main visible part. When one of your Tailwind classes conflicts with a built-in one, yours replaces it.
+- Components with several parts take a class for each, such as `labelClassName` or `menuClassName`.
+- Any other HTML attribute, event handler or `ref` reaches the element underneath.
+- Pass `value` and `onChange` to hold the state yourself, or `defaultValue` to let the component hold it.
+- Give a field a `name` and it is submitted with a plain HTML form.
 
-### Media
+## Tables with your own data source
 
-```tsx
-import { ProfileAvatar } from '@thepadhiar/ui-components'
-
-<ProfileAvatar
-  src={user.avatarUrl}
-  name="Elena Rostova"   // falls back to initials, then a generic icon
-  shape="circle"         // circle | square | rounded | squircle
-  size="lg"              // xs | sm | md | lg | xl | 2xl
-  status="online"        // online | offline | busy | away
-  showStatus
-  isEditable
-  onEditClick={openUploadDialog}
-/>
-```
-
----
-
-### DataTable
-
-A generic table with global search, per-column filtering, click-to-sort headers, and pagination. It works **client-side by default** — hand it an array and it does the rest.
-
-```tsx
-import { DataTable, IconButton, type ColumnDef } from '@thepadhiar/ui-components'
-import { Trash2 } from 'lucide-react'
-
-interface Employee {
-  id: number
-  name: string
-  role: string
-  status: 'Active' | 'Invited' | 'Suspended'
-}
-
-const columns: ColumnDef<Employee>[] = [
-  { key: 'name', header: 'Name', sortable: true },
-  {
-    key: 'role',
-    header: 'Role',
-    sortable: true,
-    filterable: true,
-    filterType: 'select',
-    filterOptions: [
-      { value: 'Org Admin', label: 'Org Admin' },
-      { value: 'Viewer', label: 'Viewer' },
-    ],
-  },
-  {
-    key: 'status',
-    header: 'Status',
-    sortable: true,
-    render: (row) => <StatusBadge status={row.status} />,
-  },
-]
-
-<DataTable
-  variant="bordered"
-  data={employees}
-  columns={columns}
-  getRowId={(row) => row.id}
-  rowActions={(row) => (
-    <IconButton icon={<Trash2 className="w-3.5 h-3.5" />} onClick={() => remove(row.id)} />
-  )}
-/>
-```
-
-**Variants**
-
-| `variant` | Look |
-| --- | --- |
-| `bordered` *(default)* | Dense enterprise table — full borders, uppercase header bar, zebra striping |
-| `minimal` | Same markup, hairline row dividers only, more whitespace |
-| `cards` | No `<table>` — each row becomes a card in a responsive grid, with a "Sort by" chip row |
-
-**Server-side mode.** Every stateful concern (`search`, `sort`, `filters`, `page`, `pageSize`) follows the same controlled/uncontrolled pattern. Pass `serverSide` + `totalCount` and the table stops processing locally — it just calls your change handlers so you can refetch:
-
-```tsx
-<DataTable
-  serverSide
-  totalCount={total}
-  isLoading={loading}
-  data={rows}                                 // already the current page
-  columns={columns}
-  getRowId={(row) => row.id}
-  search={search}     onSearchChange={setSearch}
-  sort={sort}         onSortChange={setSort}
-  filters={filters}   onFiltersChange={setFilters}
-  page={page}         onPageChange={setPage}
-  pageSize={pageSize} onPageSizeChange={setPageSize}
-/>
-```
-
-**Processing helpers.** The pure functions the table uses internally are exported, so you can reuse the exact same semantics in your API layer or a custom table:
-
-```tsx
-import { searchRows, filterRows, sortRows, paginateRows } from '@thepadhiar/ui-components'
-
-let rows = searchRows(allEmployees, columns, search)
-rows = filterRows(rows, columns, filters)
-rows = sortRows(rows, columns, sort)
-const total = rows.length
-const pageRows = paginateRows(rows, page, pageSize)
-```
-
----
-
-### Formik Bindings
-
-Nine wrappers bind the matching input to a Formik field by `name`, and derive `error` from `meta.touched && meta.error` automatically. Everything else — `label`, `options`, `accept`, and so on — is identical to the wrapped component.
-
-| Wrapper | Wraps | Managed by Formik |
-| --- | --- | --- |
-| `FormikTextInput` | `TextInput` | `value`, `onChange`, `onBlur` |
-| `FormikTextArea` | `TextArea` | `value`, `onChange`, `onBlur` |
-| `FormikSelect` | `Select` | `value`, `onChange` |
-| `FormikMultiSelect` | `MultiSelect` | `value`, `onChange` |
-| `FormikCheckbox` | `Checkbox` | `checked`, `onChange` |
-| `FormikSwitch` | `Switch` | `checked`, `onChange` |
-| `FormikDatePicker` | `DatePicker` | `value`, `onChange` |
-| `FormikColorPicker` | `ColorPicker` | `value`, `onChange` |
-| `FormikFileUpload` | `FileUpload` | `value`, `onChange` |
-
-```tsx
-import { Formik, Form } from 'formik'
-import {
-  FormikTextInput,
-  FormikSelect,
-  FormikSwitch,
-  FormikCheckbox,
-  Button,
-} from '@thepadhiar/ui-components'
-
-<Formik
-  initialValues={{ fullName: '', role: '', twoFactor: true, agreeTerms: false }}
-  validate={(values) => {
-    const errors: Record<string, string> = {}
-    if (!values.fullName) errors.fullName = 'Required'
-    if (!values.agreeTerms) errors.agreeTerms = 'You must accept the terms'
-    return errors
-  }}
-  onSubmit={(values) => console.log(values)}
->
-  <Form className="space-y-5">
-    <FormikTextInput name="fullName" label="Full Name" required />
-    <FormikSelect name="role" label="Role" options={ROLES} required />
-    <FormikSwitch name="twoFactor" label="Enforce MFA" />
-    <FormikCheckbox name="agreeTerms" label="I agree to the terms" required />
-    <Button type="submit" variant="primary">Submit</Button>
-  </Form>
-</Formik>
-```
-
----
-
-## Styling & Overrides
-
-Components never lock you out of their markup:
-
-- **Per-part class props** — inputs accept `containerClassName`, `labelClassName`, `inputClassName` / `textareaClassName` / `buttonClassName` / `menuClassName` / `dropzoneClassName`, and `errorClassName`.
-- **`className`** on `Button`, `IconButton`, `Modal`, `ProfileAvatar`, and `DataTable` is appended to the root element, so your utilities win against the defaults.
-- **Native props pass through** — `Button`, `IconButton`, `TextInput`, `TextArea`, and `Checkbox` extend their underlying HTML element's attributes and forward refs.
-
-```tsx
-<TextInput
-  label="Search"
-  containerClassName="mb-0"
-  inputClassName="rounded-full bg-slate-50"
-/>
-```
-
----
-
-## TypeScript
-
-Types ship with the package — no `@types/` install needed. Notable exports:
+`DataTable` searches, sorts, filters and pages in the browser. For data on a server, set `serverSide` and `totalCount`, and fetch in its change handlers. The functions it uses are exported too, so your own code can match its behavior:
 
 ```ts
-import type {
-  ButtonProps, ButtonVariant, ButtonSize,
-  IconButtonProps,
-  TextInputProps, TextAreaProps, CheckboxProps, SwitchProps,
-  SelectProps, SelectOption,
-  MultiSelectProps, MultiSelectOption,
-  DatePickerProps, TimePickerProps, ColorPickerProps,
-  FileUploadProps, UploadedFileItem,
-  ModalProps, InfoModalProps, InfoModalItem, DeleteModalProps, DialogModalProps,
-  ProfileAvatarProps, AvatarShape, AvatarSize, AvatarStatus,
-  DataTableProps, ColumnDef, ColumnFilterOption,
-  SortState, SortDirection, FilterState, TableVariant,
-} from '@thepadhiar/ui-components'
+import { filterRows, paginateRows, searchRows, sortRows } from '@thepadhiar/ui-components'
+
+const found = sortRows(filterRows(searchRows(rows, columns, search), columns, filters), columns, sort)
+const page = paginateRows(found, pageNumber, pageSize)
 ```
 
-`DataTable`, `ColumnDef`, and `DataTableProps` are generic over your row type, so `render`, `accessor`, `getRowId`, and `rowActions` are all fully inferred.
+## Upgrading from 1.0.0
 
----
+- Import `@thepadhiar/ui-components/styles.css`. It replaces the `@source` line and the shimmer keyframes in your CSS, so remove both.
+- Import the Formik fields from `@thepadhiar/ui-components/formik`. They are no longer in the package root.
+- Components now start in light mode. Add the class `dark` to `<html>` to keep the previous look.
+- `size` on `TextInput` now sets the height (`sm`, `md` or `lg`). For the HTML attribute that sets the width in characters, use `htmlSize`.
+- Where your classes used to be added next to the built-in ones, they now replace the ones they conflict with.
 
-## Full API Reference
+## Working on this repository
 
-Every prop of every component, with defaults and descriptions, is documented in [COMPONENTS.md](./COMPONENTS.md).
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Opens the docs site and reloads as you edit |
+| `npm run build` | Checks types and builds the package into `dist` |
+| `npm run build:docs` | Builds the docs site into `docs-dist`, ready for any static host |
+| `npm run docs:md` | Rewrites `COMPONENTS.md` |
+| `npm run lint` | Checks the code style |
+
+Each prop is described once, in `src/docs/data`. Those descriptions are checked against the component types, so a prop that is added or renamed without being documented fails the build.

@@ -1,73 +1,104 @@
-import React from 'react'
-import { Modal } from './Modal'
+import React, { useState } from 'react'
+import { Check, Copy } from 'lucide-react'
 import { Button } from '../buttons/Button'
-import { Info } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { INNER_BUTTON } from '../internal/fieldStyles'
+import { Modal, type ModalProps } from './Modal'
 
 export interface InfoModalItem {
-  label: string
+  label: React.ReactNode
   value: React.ReactNode
+  icon?: React.ReactNode
+  /** Adds a copy button. Pass a string to copy something other than a plain-text `value`. */
+  copyable?: boolean | string
 }
 
-export interface InfoModalProps {
-  isOpen: boolean
-  onClose: () => void
-  title: string
-  subtitle?: string
-  items?: InfoModalItem[]
-  children?: React.ReactNode
+export interface InfoModalOwnProps {
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  /** Sits beside the title, e.g. a status. */
   badge?: React.ReactNode
-  closeButtonText?: string
+  items?: InfoModalItem[]
+  closeButtonText?: React.ReactNode
 }
+
+export interface InfoModalProps
+  extends InfoModalOwnProps,
+    Omit<ModalProps, keyof InfoModalOwnProps> {}
 
 export const InfoModal: React.FC<InfoModalProps> = ({
-  isOpen,
-  onClose,
   title,
   subtitle,
+  badge,
   items,
   children,
-  badge,
   closeButtonText = 'Done',
-}) => {
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      size="md"
-      title={
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
-            <Info className="w-4 h-4" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-white text-base">{title}</span>
-            {badge}
-          </div>
-        </div>
-      }
-      description={subtitle}
-      footer={
-        <Button variant="secondary" onClick={onClose} size="sm">
-          {closeButtonText}
-        </Button>
-      }
-    >
-      <div className="space-y-4">
+  footer,
+  onClose,
+  ...props
+}) => (
+  <Modal
+    description={subtitle}
+    {...props}
+    onClose={onClose}
+    title={
+      badge ? (
+        <span className="flex flex-wrap items-center gap-2">
+          {title}
+          {badge}
+        </span>
+      ) : (
+        title
+      )
+    }
+    footer={footer ?? <Button onClick={onClose}>{closeButtonText}</Button>}
+  >
+    {(items?.length || children) && (
+      <div className="flex flex-col gap-4">
         {items && items.length > 0 && (
-          <div className="bg-slate-950/60 border border-slate-800 rounded-xl divide-y divide-slate-800/80 overflow-hidden text-xs">
+          <dl className="divide-y divide-ui-line">
             {items.map((item, i) => (
-              <div key={i} className="flex items-center justify-between p-3 gap-4">
-                <span className="text-slate-400 font-medium shrink-0">{item.label}</span>
-                <span className="text-slate-200 font-semibold text-right truncate">
-                  {item.value}
-                </span>
+              <div key={i} className="grid grid-cols-[minmax(7rem,2fr)_3fr] items-start gap-4 py-2.5">
+                <dt className="flex items-center gap-2 text-ui-ink-3 [&_svg]:size-4 [&_svg]:shrink-0">
+                  {item.icon}
+                  {item.label}
+                </dt>
+                <dd className="flex min-w-0 items-start gap-1.5 text-ui-ink">
+                  <span className="min-w-0 break-words">{item.value}</span>
+                  <CopyValue item={item} />
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
-
         {children}
       </div>
-    </Modal>
+    )}
+  </Modal>
+)
+
+function CopyValue({ item }: { item: InfoModalItem }) {
+  const [copied, setCopied] = useState(false)
+  const text =
+    typeof item.copyable === 'string'
+      ? item.copyable
+      : item.copyable && ['string', 'number'].includes(typeof item.value)
+        ? String(item.value)
+        : null
+  if (!text) return null
+  return (
+    <button
+      type="button"
+      aria-label={copied ? 'Copied' : 'Copy value'}
+      onClick={() => {
+        navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1400)
+        })
+      }}
+      className={cn(INNER_BUTTON, copied && 'text-ui-success-ink')}
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+    </button>
   )
 }

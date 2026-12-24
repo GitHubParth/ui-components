@@ -1,5 +1,12 @@
-import React, { useRef, useState } from 'react'
-import { UploadCloud, File, X, AlertCircle, CheckCircle2 } from 'lucide-react'
+import React, { forwardRef, useEffect, useId, useRef, useState } from 'react'
+import { FileText, UploadCloud, X } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import { INNER_BUTTON, type FieldProps } from '../internal/fieldStyles'
+import { describeAccept, formatFileSize, matchesAccept } from '../internal/files'
+import { useControllable } from '../internal/useControllable'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
 export interface UploadedFileItem {
   id: string
@@ -7,209 +14,291 @@ export interface UploadedFileItem {
   previewUrl?: string
 }
 
-export interface FileUploadProps {
+export interface FileRejection {
+  file: File
+  reason: 'type' | 'size' | 'count'
+  message: string
+}
+
+export interface FileUploadOwnProps extends FieldProps {
   value?: File[]
-  onChange: (files: File[]) => void
-  label?: string
-  helperText?: string
-  error?: string
-  required?: boolean
-  disabled?: boolean
+  defaultValue?: File[]
+  onChange?: (files: File[]) => void
+  /** Called with the files that were refused, and why. */
+  onReject?: (rejections: FileRejection[]) => void
   multiple?: boolean
   accept?: string
   maxSizeMB?: number
+  /** Only applies when `multiple` is on. */
   maxFiles?: number
-  containerClassName?: string
-  labelClassName?: string
+  /** `compact` is a single row for tight layouts. */
+  variant?: 'default' | 'compact'
+  icon?: React.ReactNode
+  title?: React.ReactNode
+  /** Line under the title. Defaults to the accepted types and size limit. */
+  hint?: React.ReactNode
+  showFileList?: boolean
+  /** Upload progress for a file, 0 to 100. Draws a bar while below 100. */
+  getProgress?: (file: File, index: number) => number | undefined
+  renderFile?: (file: File, remove: () => void) => React.ReactNode
   dropzoneClassName?: string
-  errorClassName?: string
+  fileClassName?: string
 }
 
-export const FileUpload: React.FC<FileUploadProps> = ({
-  value = [],
-  onChange,
-  label,
-  helperText,
-  error,
-  required,
-  disabled,
-  multiple = true,
-  accept,
-  maxSizeMB = 10,
-  maxFiles = 5,
-  containerClassName = '',
-  labelClassName = '',
-  dropzoneClassName = '',
-  errorClassName = '',
-}) => {
-  const [isDragOver, setIsDragOver] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+export interface FileUploadProps
+  extends FileUploadOwnProps,
+    Omit<React.InputHTMLAttributes<HTMLInputElement>, keyof FileUploadOwnProps | 'type'> {}
 
-  const handleFileSelection = (fileList: FileList | null) => {
-    if (!fileList || disabled) return
-    const incoming = Array.from(fileList)
+const NONE: File[] = []
 
-    const validFiles: File[] = []
-    incoming.forEach((file) => {
-      const isTooLarge = file.size > maxSizeMB * 1024 * 1024
-      if (!isTooLarge) {
-        validFiles.push(file)
+export const FileUpload = forwardRef<HTMLInputElement, FileUploadProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    value: valueProp,
+    defaultValue = NONE,
+    onChange,
+    onReject,
+    multiple = true,
+    accept,
+    maxSizeMB = 10,
+    maxFiles = 5,
+    variant = 'default',
+    icon = <UploadCloud />,
+    title,
+    hint,
+    showFileList = true,
+    getProgress,
+    renderFile,
+    dropzoneClassName,
+    fileClassName,
+    className,
+    ...rest
+  } = control
+
+  const inputRef = useForwardedRef<HTMLInputElement>(ref)
+  const [files, setFiles] = useControllable(valueProp, onChange, defaultValue)
+  const [rejections, setRejections] = useState<FileRejection[]>([])
+  const [dragging, setDragging] = useState(false)
+  const compact = variant === 'compact'
+
+  // Keep the native input in step so `name` submits exactly what the list shows.
+  useEffect(() => {
+    if (!inputRef.current || typeof DataTransfer === 'undefined') return
+    const transfer = new DataTransfer()
+    files.forEach((f) => transfer.items.add(f))
+    inputRef.current.files = transfer.files
+  }, [inputRef, files])
+
+  const add = (incoming: File[]) => {
+    if (field.disabled || incoming.length === 0) return
+    const refused: FileRejection[] = []
+    const ok = incoming.filter((file) => {
+      if (!matchesAccept(file, accept)) {
+        refused.push({ file, reason: 'type', message: `${file.name} is not an accepted file type.` })
+        return false
       }
+      if (file.size > maxSizeMB * 1024 * 1024) {
+        refused.push({ file, reason: 'size', message: `${file.name} is larger than ${maxSizeMB} MB.` })
+        return false
+      }
+      return true
     })
-
-    if (multiple) {
-      const merged = [...value, ...validFiles].slice(0, maxFiles)
-      onChange(merged)
-    } else {
-      if (validFiles.length > 0) onChange([validFiles[0]])
-    }
+    const limit = multiple ? maxFiles : 1
+    const merged = multiple ? [...files, ...ok] : ok
+    merged.slice(limit).forEach((file) =>
+      refused.push({
+        file,
+        reason: 'count',
+        message: `${file.name} was not added. The limit is ${limit} ${limit === 1 ? 'file' : 'files'}.`,
+      })
+    )
+    setRejections(refused)
+    if (refused.length > 0) onReject?.(refused)
+    if (ok.length > 0) setFiles(merged.slice(0, limit))
   }
 
-  const removeFile = (index: number) => {
-    if (disabled) return
-    const updated = value.filter((_, i) => i !== index)
-    onChange(updated)
-  }
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 B'
-    const k = 1024
-    const sizes = ['B', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
+  const remove = (index: number) => {
+    setRejections([])
+    setFiles(files.filter((_, i) => i !== index))
   }
 
   return (
-    <div className={`flex flex-col gap-1.5 w-full text-left ${containerClassName}`}>
-      {label && (
-        <div className="flex items-center justify-between">
-          <label
-            className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-              disabled ? 'opacity-60 cursor-not-allowed' : ''
-            } ${labelClassName}`}
-          >
-            {label}
-            {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-          </label>
-          {multiple && (
-            <span className="text-xs text-slate-400 font-mono">
-              {value.length}/{maxFiles} files
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Drag & Drop Zone */}
-      <div
-        onDragOver={(e) => {
+    <Field
+      {...field}
+      labelAddon={
+        field.labelAddon ??
+        (multiple && files.length > 0 ? (
+          <span className="tabular-nums">
+            {files.length} of {maxFiles}
+          </span>
+        ) : undefined)
+      }
+      error={
+        field.error ||
+        (rejections.length > 0 && (
+          <span className="flex flex-col">
+            {rejections.map((r, i) => (
+              <span key={i}>{r.message}</span>
+            ))}
+          </span>
+        ))
+      }
+    >
+      {/* A label, so clicking anywhere opens the picker and the real input keeps keyboard focus. */}
+      <label
+        htmlFor={id}
+        onDragEnter={(e) => {
           e.preventDefault()
-          if (!disabled) setIsDragOver(true)
+          if (!field.disabled) setDragging(true)
         }}
-        onDragLeave={() => setIsDragOver(false)}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
         onDrop={(e) => {
           e.preventDefault()
-          setIsDragOver(false)
-          handleFileSelection(e.dataTransfer.files)
+          setDragging(false)
+          add([...e.dataTransfer.files])
         }}
-        onClick={() => !disabled && inputRef.current?.click()}
-        className={`relative flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer text-center ${
-          isDragOver
-            ? 'border-blue-500 bg-blue-600/10 ring-4 ring-blue-500/10'
-            : 'border-slate-800 hover:border-slate-700 bg-slate-900/60 hover:bg-slate-900/90'
-        } ${error ? 'border-rose-500/80 bg-rose-950/10' : ''} ${
-          disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''
-        } ${dropzoneClassName}`}
+        className={cn(
+          'group/drop relative flex cursor-pointer items-center rounded-ui-lg border border-dashed border-ui-line-strong bg-ui-field transition-colors duration-150 hover:border-ui-accent/60 hover:bg-ui-accent-soft/40 has-focus-visible:border-ui-accent has-focus-visible:ring-3 has-focus-visible:ring-ui-accent/20',
+          compact ? 'gap-3 px-3 py-2.5' : 'flex-col justify-center gap-4 px-6 py-8 text-center',
+          dragging && 'border-solid border-ui-accent bg-ui-accent-soft hover:bg-ui-accent-soft',
+          field.error && 'border-ui-danger',
+          field.disabled && 'pointer-events-none opacity-50',
+          dropzoneClassName,
+          className
+        )}
       >
         <input
+          {...rest}
+          {...aria}
           ref={inputRef}
+          id={id}
           type="file"
           multiple={multiple}
           accept={accept}
-          disabled={disabled}
-          onChange={(e) => handleFileSelection(e.target.files)}
+          disabled={field.disabled}
+          required={field.required && files.length === 0}
+          onChange={(e) => add([...(e.target.files ?? [])])}
           className="sr-only"
         />
+        {compact ? (
+          <span className="inline-flex shrink-0 text-ui-ink-3 [&_svg]:size-4.5">{icon}</span>
+        ) : (
+          <span aria-hidden="true" className="relative">
+            {/* A second sheet slides out from behind on hover and while dragging. */}
+            <span
+              className={cn(
+                'absolute inset-0 rounded-ui-lg border border-ui-line-strong bg-ui-muted transition-transform duration-300 ease-out group-hover/drop:translate-x-1.5 group-hover/drop:rotate-10',
+                dragging && 'translate-x-2.5 rotate-14'
+              )}
+            />
+            <span
+              className={cn(
+                'relative flex size-12 items-center justify-center rounded-ui-lg border border-ui-line-strong bg-ui-raised text-ui-ink-2 shadow-ui-xs transition-transform duration-300 ease-out group-hover/drop:-translate-x-0.5 group-hover/drop:-rotate-3 [&_svg]:size-5',
+                dragging && '-translate-y-1.5 text-ui-accent-ink'
+              )}
+            >
+              {icon}
+            </span>
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-ui-ink">
+            {dragging
+              ? 'Drop to add'
+              : (title ?? (
+                  <>
+                    <span className="text-ui-accent-ink">Choose {multiple ? 'files' : 'a file'}</span> or drag{' '}
+                    {multiple ? 'them' : 'it'} here
+                  </>
+                ))}
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-5 text-ui-ink-3">
+            {hint ?? `${describeAccept(accept)}, up to ${maxSizeMB} MB${multiple ? ' each' : ''}`}
+          </span>
+        </span>
+      </label>
 
-        <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mb-2.5 shadow-xs">
-          <UploadCloud className="w-5 h-5" />
-        </div>
-
-        <p className="text-xs sm:text-sm font-medium text-slate-200">
-          <span className="text-blue-400 hover:underline">Click to upload</span> or drag and drop
-        </p>
-        <p className="text-xs text-slate-500 mt-1">
-          {accept || 'Images, PDFs, or documents'} up to {maxSizeMB}MB each
-        </p>
-      </div>
-
-      {/* Live Preview List */}
-      {value.length > 0 && (
-        <div className="mt-2 space-y-2">
-          {value.map((file, idx) => {
-            const isImage = file.type.startsWith('image/')
-            const previewUrl = isImage ? URL.createObjectURL(file) : undefined
-
+      {showFileList && files.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {files.map((file, i) => {
+            const key = `${file.name}-${file.size}-${file.lastModified}-${i}`
+            if (renderFile) return <li key={key}>{renderFile(file, () => remove(i))}</li>
+            const progress = getProgress?.(file, i)
+            const uploading = progress !== undefined && progress < 100
             return (
-              <div
-                key={`${file.name}-${idx}`}
-                className="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-xs gap-3 shadow-xs animate-in fade-in"
+              <li
+                key={key}
+                className={cn(
+                  'flex animate-ui-message items-center gap-3 rounded-ui border border-ui-line bg-ui-surface p-2 pr-2.5',
+                  fileClassName
+                )}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  {isImage && previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt={file.name}
-                      className="w-10 h-10 object-cover rounded-md border border-slate-700 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-md bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
-                      <File className="w-5 h-5" />
+                <Thumbnail file={file} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm leading-5 text-ui-ink">{file.name}</div>
+                  <div className="text-[13px] leading-5 text-ui-ink-3 tabular-nums">
+                    {formatFileSize(file.size)}
+                    {uploading && `, ${Math.round(progress)}% uploaded`}
+                  </div>
+                  {uploading && (
+                    <div
+                      role="progressbar"
+                      aria-label={`Uploading ${file.name}`}
+                      aria-valuenow={Math.round(progress)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="mt-1 h-1 overflow-hidden rounded-full bg-ui-muted-hover"
+                    >
+                      <div
+                        className="h-full rounded-full bg-ui-accent transition-[width] duration-300"
+                        style={{ width: `${Math.max(0, progress)}%` }}
+                      />
                     </div>
                   )}
-
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-slate-200 font-medium truncate">{file.name}</span>
-                    <span className="text-xs text-slate-400 font-mono">
-                      {formatFileSize(file.size)}
-                    </span>
-                  </div>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-emerald-400 font-medium items-center gap-1 hidden sm:flex">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Ready
-                  </span>
-                  {!disabled && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        removeFile(idx)
-                      }}
-                      className="p-1.5 rounded-md hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 transition-colors"
-                      title="Remove file"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
+                {!field.disabled && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() => remove(i)}
+                    className={cn(INNER_BUTTON, 'p-1.5')}
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
+    </Field>
+  )
+})
 
-      {error ? (
-        <div
-          className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
-        >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      ) : helperText ? (
-        <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-      ) : null}
-    </div>
+FileUpload.displayName = 'FileUpload'
+
+function Thumbnail({ file }: { file: File }) {
+  const img = useRef<HTMLImageElement>(null)
+  const isImage = file.type.startsWith('image/')
+
+  // The object URL lives exactly as long as this thumbnail, so previews never leak memory.
+  useEffect(() => {
+    if (!isImage || !img.current) return
+    const url = URL.createObjectURL(file)
+    img.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file, isImage])
+
+  return isImage ? (
+    <img ref={img} alt="" className="size-10 shrink-0 rounded-ui-sm bg-ui-muted object-cover" />
+  ) : (
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-ui-sm bg-ui-muted text-ui-ink-3">
+      <FileText className="size-4.5" />
+    </span>
   )
 }

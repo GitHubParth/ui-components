@@ -1,0 +1,203 @@
+/*
+ * @thepadhiar/ui-components: theme tokens, motion and Tailwind source registration.
+ *
+ *   @import "tailwindcss";
+ *   @import "@thepadhiar/ui-components/styles.css";
+ *
+ * Light is the default. Put `dark` (or data-theme="dark") on any ancestor to switch everything
+ * inside it. Override any --ui-* variable to rebrand.
+ */
+
+/* Lets Tailwind find the class names used inside the components. */
+@source "./**/*.{js,ts,tsx}";
+
+:root,
+.light,
+[data-theme='light'] {
+  --ui-radius: 0.5rem;
+
+  --ui-canvas: oklch(0.985 0.002 255);
+  --ui-surface: oklch(1 0 0);
+  --ui-raised: oklch(1 0 0);
+  --ui-field: oklch(1 0 0);
+  --ui-muted: oklch(0.966 0.004 258);
+  --ui-muted-hover: oklch(0.935 0.006 258);
+  --ui-line: oklch(0.922 0.006 258);
+  --ui-line-strong: oklch(0.868 0.01 258);
+
+  --ui-ink: oklch(0.21 0.022 262);
+  --ui-ink-2: oklch(0.44 0.022 260);
+  --ui-ink-3: oklch(0.55 0.02 260);
+
+  --ui-accent: oklch(0.546 0.215 262.9);
+  --ui-accent-hover: oklch(0.488 0.217 264.4);
+  --ui-accent-fg: oklch(1 0 0);
+  --ui-accent-soft: oklch(0.955 0.024 258);
+  --ui-accent-ink: oklch(0.488 0.217 264.4);
+
+  --ui-success: oklch(0.52 0.12 164);
+  --ui-success-hover: oklch(0.46 0.108 165);
+  --ui-success-soft: oklch(0.96 0.035 165);
+  --ui-success-ink: oklch(0.45 0.105 165);
+
+  --ui-warning: oklch(0.76 0.165 70);
+  --ui-warning-soft: oklch(0.968 0.045 88);
+  --ui-warning-ink: oklch(0.49 0.115 52);
+
+  --ui-danger: oklch(0.57 0.215 18);
+  --ui-danger-hover: oklch(0.505 0.198 17);
+  --ui-danger-soft: oklch(0.963 0.022 14);
+  --ui-danger-ink: oklch(0.51 0.2 17);
+
+  --ui-info: oklch(0.52 0.13 242);
+  --ui-info-hover: oklch(0.455 0.115 242);
+  --ui-info-soft: oklch(0.962 0.024 235);
+  --ui-info-ink: oklch(0.47 0.12 242);
+
+  --ui-overlay: oklch(0.2 0.02 262 / 0.42);
+  --ui-shadow-xs: 0 1px 2px oklch(0.2 0.03 262 / 0.06);
+  --ui-shadow-button: 0 1px 2px oklch(0.2 0.03 262 / 0.18), inset 0 1px 0 oklch(1 0 0 / 0.16);
+  --ui-shadow-pop: 0 0 0 1px oklch(0.2 0.03 262 / 0.04), 0 4px 8px -2px oklch(0.2 0.03 262 / 0.06),
+    0 16px 32px -8px oklch(0.2 0.03 262 / 0.14);
+  --ui-shadow-modal: 0 0 0 1px oklch(0.2 0.03 262 / 0.05), 0 12px 24px -8px oklch(0.2 0.03 262 / 0.12),
+    0 40px 80px -20px oklch(0.2 0.03 262 / 0.28);
+}
+
+.dark,
+[data-theme='dark'] {
+  --ui-canvas: oklch(0.155 0.01 262);
+  --ui-surface: oklch(0.187 0.012 262);
+  --ui-raised: oklch(0.222 0.014 262);
+  --ui-field: oklch(0.205 0.013 262);
+  --ui-muted: oklch(0.255 0.015 262);
+  --ui-muted-hover: oklch(0.305 0.017 262);
+  --ui-line: oklch(1 0 0 / 0.09);
+  --ui-line-strong: oklch(1 0 0 / 0.16);
+
+  --ui-ink: oklch(0.962 0.004 258);
+  --ui-ink-2: oklch(0.755 0.014 258);
+  --ui-ink-3: oklch(0.645 0.017 258);
+
+  --ui-accent: oklch(0.546 0.215 262.9);
+  --ui-accent-hover: oklch(0.59 0.205 261.5);
+  --ui-accent-soft: oklch(0.62 0.19 260 / 0.17);
+  --ui-accent-ink: oklch(0.755 0.13 254);
+
+  --ui-success: oklch(0.52 0.12 164);
+  --ui-success-hover: oklch(0.56 0.128 163);
+  --ui-success-soft: oklch(0.7 0.15 163 / 0.15);
+  --ui-success-ink: oklch(0.8 0.15 163);
+
+  --ui-warning: oklch(0.79 0.16 74);
+  --ui-warning-soft: oklch(0.77 0.165 70 / 0.15);
+  --ui-warning-ink: oklch(0.84 0.15 82);
+
+  --ui-danger: oklch(0.57 0.215 18);
+  --ui-danger-hover: oklch(0.61 0.215 17);
+  --ui-danger-soft: oklch(0.65 0.22 16 / 0.16);
+  --ui-danger-ink: oklch(0.76 0.135 12);
+
+  --ui-info: oklch(0.52 0.13 242);
+  --ui-info-hover: oklch(0.56 0.135 241);
+  --ui-info-soft: oklch(0.69 0.15 237 / 0.16);
+  --ui-info-ink: oklch(0.8 0.11 232);
+
+  --ui-overlay: oklch(0.08 0.01 262 / 0.66);
+  --ui-shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
+  --ui-shadow-button: 0 1px 2px oklch(0 0 0 / 0.4), inset 0 1px 0 oklch(1 0 0 / 0.14);
+  --ui-shadow-pop: 0 4px 8px -2px oklch(0 0 0 / 0.3), 0 20px 40px -10px oklch(0 0 0 / 0.55);
+  --ui-shadow-modal: 0 40px 90px -20px oklch(0 0 0 / 0.75);
+}
+
+@theme inline {
+  --color-ui-canvas: var(--ui-canvas);
+  --color-ui-surface: var(--ui-surface);
+  --color-ui-raised: var(--ui-raised);
+  --color-ui-field: var(--ui-field);
+  --color-ui-muted: var(--ui-muted);
+  --color-ui-muted-hover: var(--ui-muted-hover);
+  --color-ui-line: var(--ui-line);
+  --color-ui-line-strong: var(--ui-line-strong);
+  --color-ui-ink: var(--ui-ink);
+  --color-ui-ink-2: var(--ui-ink-2);
+  --color-ui-ink-3: var(--ui-ink-3);
+  --color-ui-accent: var(--ui-accent);
+  --color-ui-accent-hover: var(--ui-accent-hover);
+  --color-ui-accent-fg: var(--ui-accent-fg);
+  --color-ui-accent-soft: var(--ui-accent-soft);
+  --color-ui-accent-ink: var(--ui-accent-ink);
+  --color-ui-success: var(--ui-success);
+  --color-ui-success-hover: var(--ui-success-hover);
+  --color-ui-success-soft: var(--ui-success-soft);
+  --color-ui-success-ink: var(--ui-success-ink);
+  --color-ui-warning: var(--ui-warning);
+  --color-ui-warning-soft: var(--ui-warning-soft);
+  --color-ui-warning-ink: var(--ui-warning-ink);
+  --color-ui-danger: var(--ui-danger);
+  --color-ui-danger-hover: var(--ui-danger-hover);
+  --color-ui-danger-soft: var(--ui-danger-soft);
+  --color-ui-danger-ink: var(--ui-danger-ink);
+  --color-ui-info: var(--ui-info);
+  --color-ui-info-hover: var(--ui-info-hover);
+  --color-ui-info-soft: var(--ui-info-soft);
+  --color-ui-info-ink: var(--ui-info-ink);
+  --color-ui-overlay: var(--ui-overlay);
+
+  --radius-ui-sm: calc(var(--ui-radius) * 0.75);
+  --radius-ui: var(--ui-radius);
+  --radius-ui-lg: calc(var(--ui-radius) * 1.5);
+  --radius-ui-xl: calc(var(--ui-radius) * 2);
+
+  --shadow-ui-xs: var(--ui-shadow-xs);
+  --shadow-ui-button: var(--ui-shadow-button);
+  --shadow-ui-pop: var(--ui-shadow-pop);
+  --shadow-ui-modal: var(--ui-shadow-modal);
+
+  --animate-ui-pop: ui-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-ui-fade-in: ui-fade 180ms ease-out;
+  --animate-ui-fade-out: ui-fade 150ms ease-in reverse forwards;
+  --animate-ui-modal-in: ui-modal 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-ui-modal-out: ui-modal 150ms ease-in reverse forwards;
+  --animate-ui-message: ui-message 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-ui-shimmer: ui-shimmer 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-ui-progress: ui-progress 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-ui-check: ui-check 220ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+@keyframes ui-pop {
+  from { opacity: 0; transform: translateY(var(--ui-pop-shift, -4px)) scale(0.985); }
+}
+@keyframes ui-fade {
+  from { opacity: 0; }
+}
+@keyframes ui-modal {
+  from { opacity: 0; transform: translateY(10px) scale(0.975); }
+}
+@keyframes ui-message {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+@keyframes ui-shimmer {
+  0% { transform: translateX(-160%) skewX(-18deg); }
+  55%, 100% { transform: translateX(320%) skewX(-18deg); }
+}
+@keyframes ui-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(350%); }
+}
+@keyframes ui-check {
+  from { stroke-dasharray: 24; stroke-dashoffset: 24; }
+  to { stroke-dasharray: 24; stroke-dashoffset: 0; }
+}
+
+/* Thin, theme-aware scrollbars for menus and scroll areas. */
+@utility ui-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*='animate-ui-'] {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -1,24 +1,32 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { DatePicker, type DatePickerProps } from '../inputs/DatePicker'
+import { useBoundField } from './useBoundField'
 
-export interface FormikDatePickerProps extends Omit<DatePickerProps, 'value' | 'onChange'> {
+export interface FormikDatePickerProps extends Omit<DatePickerProps, 'name' | 'value' | 'defaultValue'> {
   name: string
 }
 
-export const FormikDatePicker: React.FC<FormikDatePickerProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField(name)
-  const hasError = Boolean(meta.touched && meta.error)
+export const FormikDatePicker = forwardRef<HTMLButtonElement, FormikDatePickerProps>(
+  ({ name, onChange, onOpenChange, error, ...props }, ref) => {
+    const bound = useBoundField<string>(name, error)
+    return (
+      <DatePicker
+        {...props}
+        ref={ref}
+        name={name}
+        value={bound.value ?? ''}
+        error={bound.error}
+        onChange={(value) => {
+          bound.set(value)
+          onChange?.(value)
+        }}
+        onOpenChange={(open) => {
+          bound.settle(open)
+          onOpenChange?.(open)
+        }}
+      />
+    )
+  }
+)
 
-  return (
-    <DatePicker
-      {...props}
-      value={field.value || ''}
-      onChange={(val) => {
-        helpers.setValue(val)
-        helpers.setTouched(true)
-      }}
-      error={hasError ? meta.error : props.error}
-    />
-  )
-}
+FormikDatePicker.displayName = 'FormikDatePicker'

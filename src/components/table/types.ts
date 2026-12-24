@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode, RefAttributes } from 'react'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -16,10 +16,14 @@ export interface ColumnFilterOption {
   label: string
 }
 
+export type RowId = string | number
+
 export interface ColumnDef<T> {
   /** Unique key for this column. Also used as the default accessor: `row[key]`. */
   key: string
   header: string
+  /** Custom header content. `header` is still used for filters, sorting labels and cards. */
+  renderHeader?: () => ReactNode
   /** Custom value getter, used for sorting/filtering/search when the value isn't a direct property. */
   accessor?: (row: T) => unknown
   /** Custom cell renderer. Receives the row and the resolved (accessor'd) value. */
@@ -31,16 +35,30 @@ export interface ColumnDef<T> {
   filterPlaceholder?: string
   align?: 'left' | 'center' | 'right'
   width?: string
+  /** Leaves the column out of the table while keeping it searchable and filterable. */
+  hidden?: boolean
   className?: string
+  headerClassName?: string
 }
 
 export type TableVariant = 'bordered' | 'minimal' | 'cards'
+export type TableDensity = 'compact' | 'comfortable' | 'spacious'
 
-export interface DataTableProps<T> {
+export interface DataTableOwnProps<T> {
   data: T[]
   columns: ColumnDef<T>[]
-  getRowId: (row: T) => string | number
+  getRowId: (row: T) => RowId
   variant?: TableVariant
+  density?: TableDensity
+  striped?: boolean
+  /** Keeps the header visible while the body scrolls. Needs `maxHeight`. */
+  stickyHeader?: boolean
+  maxHeight?: number | string
+
+  title?: ReactNode
+  description?: ReactNode
+  /** Extra controls at the right of the search box. */
+  toolbar?: ReactNode
 
   // Global search
   searchable?: boolean
@@ -57,10 +75,22 @@ export interface DataTableProps<T> {
   filters?: FilterState
   onFiltersChange?: (filters: FilterState) => void
 
+  // Row selection
+  selectable?: boolean
+  selectedIds?: RowId[]
+  defaultSelectedIds?: RowId[]
+  onSelectionChange?: (ids: RowId[]) => void
+  isRowSelectable?: (row: T) => boolean
+  /** Shown in place of the toolbar while rows are selected. */
+  bulkActions?: (ids: RowId[], clear: () => void) => ReactNode
+
   // Pagination
+  /** `false` shows every row and hides the pagination bar. */
+  paginated?: boolean
   page?: number
   onPageChange?: (page: number) => void
   pageSize?: number
+  defaultPageSize?: number
   onPageSizeChange?: (pageSize: number) => void
   pageSizeOptions?: number[]
 
@@ -74,7 +104,16 @@ export interface DataTableProps<T> {
   totalCount?: number
   isLoading?: boolean
 
-  emptyMessage?: string
+  emptyMessage?: ReactNode
+  /** Replaces the whole empty state. */
+  emptyState?: ReactNode
+  onRowClick?: (row: T) => void
   rowActions?: (row: T) => ReactNode
-  className?: string
+  rowClassName?: string | ((row: T, index: number) => string | undefined)
+  tableClassName?: string
 }
+
+export interface DataTableProps<T>
+  extends DataTableOwnProps<T>,
+    Omit<HTMLAttributes<HTMLDivElement>, keyof DataTableOwnProps<T>>,
+    RefAttributes<HTMLDivElement> {}

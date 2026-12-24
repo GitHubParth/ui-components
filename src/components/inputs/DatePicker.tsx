@@ -1,268 +1,346 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { Calendar, ChevronLeft, ChevronRight, AlertCircle, X } from 'lucide-react'
+import React, { forwardRef, useEffect, useId, useRef, useState } from 'react'
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { addDays, addMonths, parseISODate, toISODate } from '../internal/dates'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import { INNER_BUTTON, type ControlProps, type FieldProps } from '../internal/fieldStyles'
+import { PickerTrigger } from '../internal/PickerTrigger'
+import { Popover } from '../internal/Popover'
+import { useControllable } from '../internal/useControllable'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
-export interface DatePickerProps {
-  value?: string // YYYY-MM-DD
-  onChange: (date: string) => void
-  label?: string
-  placeholder?: string
-  helperText?: string
-  error?: string
-  required?: boolean
-  disabled?: boolean
-  minDate?: string
-  maxDate?: string
-  containerClassName?: string
-  labelClassName?: string
-  inputClassName?: string
-  errorClassName?: string
+export interface DatePreset {
+  label: string
+  /** `YYYY-MM-DD`, or a function so relative dates are worked out when clicked. */
+  value: string | (() => string)
 }
 
-export const DatePicker: React.FC<DatePickerProps> = ({
-  value = '',
-  onChange,
-  label,
-  placeholder = 'YYYY-MM-DD',
-  helperText,
-  error,
-  required,
-  disabled,
-  minDate,
-  maxDate,
-  containerClassName = '',
-  labelClassName = '',
-  inputClassName = '',
-  errorClassName = '',
-}) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
+export interface DatePickerOwnProps extends FieldProps, ControlProps {
+  /** `YYYY-MM-DD`, or `''` for empty. */
+  value?: string
+  defaultValue?: string
+  onChange?: (date: string) => void
+  placeholder?: string
+  leftIcon?: React.ReactNode
+  minDate?: string
+  maxDate?: string
+  /** Extra days to block, on top of `minDate` / `maxDate`. */
+  isDateDisabled?: (date: string) => boolean
+  /** BCP 47 tag, e.g. `en-GB`. Defaults to the browser's language. */
+  locale?: string
+  /** How the chosen date reads in the field. The value itself stays `YYYY-MM-DD`. */
+  displayFormat?: Intl.DateTimeFormatOptions
+  /** 0 is Sunday, 1 is Monday. */
+  weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6
+  /** `false` hides the shortcut row. */
+  presets?: DatePreset[] | false
+  clearable?: boolean
+  closeOnSelect?: boolean
+  name?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  inputClassName?: string
+  menuClassName?: string
+}
 
-  // Calendar navigation state
-  const initialDate = value ? new Date(value) : new Date()
-  const [viewYear, setViewYear] = useState(initialDate.getFullYear())
-  const [viewMonth, setViewMonth] = useState(initialDate.getMonth())
+export interface DatePickerProps
+  extends DatePickerOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof DatePickerOwnProps | 'type' | 'children'> {}
 
-  useEffect(() => {
-    if (value) {
-      const d = new Date(value)
-      if (!isNaN(d.getTime())) {
-        setViewYear(d.getFullYear())
-        setViewMonth(d.getMonth())
-      }
+const DEFAULT_PRESETS: DatePreset[] = [
+  { label: 'Today', value: () => toISODate(new Date()) },
+  { label: 'Tomorrow', value: () => toISODate(addDays(new Date(), 1)) },
+  { label: 'In a week', value: () => toISODate(addDays(new Date(), 7)) },
+]
+
+export const DatePicker = forwardRef<HTMLButtonElement, DatePickerProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    value: valueProp,
+    defaultValue = '',
+    onChange,
+    placeholder = 'Pick a date',
+    leftIcon = <Calendar />,
+    minDate,
+    maxDate,
+    isDateDisabled,
+    locale,
+    displayFormat = { dateStyle: 'medium' },
+    weekStartsOn = 0,
+    presets = DEFAULT_PRESETS,
+    clearable = true,
+    closeOnSelect = true,
+    name,
+    open: openProp,
+    onOpenChange,
+    className,
+    inputClassName,
+    menuClassName,
+    onClick,
+    ...rest
+  } = control
+
+  const trigger = useForwardedRef<HTMLButtonElement>(ref)
+  const [value, setValue] = useControllable(valueProp, onChange, defaultValue)
+  const [open, setOpen] = useControllable(openProp, onOpenChange, false)
+
+  const parsed = parseISODate(value)
+  const isBlocked = (iso: string) =>
+    (minDate !== undefined && iso < minDate) ||
+    (maxDate !== undefined && iso > maxDate) ||
+    Boolean(isDateDisabled?.(iso))
+
+  const pick = (iso: string) => {
+    setValue(iso)
+    if (closeOnSelect) {
+      setOpen(false)
+      trigger.current?.focus()
     }
-  }, [value])
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ]
-
-  const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate()
-  const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay()
-
-  const handlePrevMonth = () => {
-    if (viewMonth === 0) {
-      setViewMonth(11)
-      setViewYear(viewYear - 1)
-    } else {
-      setViewMonth(viewMonth - 1)
-    }
-  }
-
-  const handleNextMonth = () => {
-    if (viewMonth === 11) {
-      setViewMonth(0)
-      setViewYear(viewYear + 1)
-    } else {
-      setViewMonth(viewMonth + 1)
-    }
-  }
-
-  const handleSelectDay = (day: number) => {
-    const mm = String(viewMonth + 1).padStart(2, '0')
-    const dd = String(day).padStart(2, '0')
-    const selected = `${viewYear}-${mm}-${dd}`
-    onChange(selected)
-    setIsOpen(false)
-  }
-
-  const handleQuickPreset = (preset: 'today' | 'tomorrow' | 'nextWeek') => {
-    const target = new Date()
-    if (preset === 'tomorrow') target.setDate(target.getDate() + 1)
-    if (preset === 'nextWeek') target.setDate(target.getDate() + 7)
-    const yyyy = target.getFullYear()
-    const mm = String(target.getMonth() + 1).padStart(2, '0')
-    const dd = String(target.getDate()).padStart(2, '0')
-    onChange(`${yyyy}-${mm}-${dd}`)
-    setIsOpen(false)
   }
 
   return (
-    <div className={`flex flex-col gap-1.5 w-full text-left relative ${containerClassName}`} ref={containerRef}>
-      {label && (
-        <label
-          className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-            disabled ? 'opacity-60 cursor-not-allowed' : ''
-          } ${labelClassName}`}
-        >
-          {label}
-          {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-        </label>
-      )}
-
+    <Field {...field}>
       <div className="relative">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => setIsOpen(!isOpen)}
-          className={`w-full min-h-10.5 flex items-center justify-between bg-slate-900/80 text-slate-100 text-xs sm:text-sm rounded-lg border px-3.5 py-2 transition-all duration-200 outline-none text-left shadow-xs border-slate-800 hover:border-slate-700 ${
-            isOpen ? 'border-blue-500/80 ring-3 ring-blue-500/15 bg-slate-900' : ''
-          } ${error ? 'border-rose-500/80 ring-rose-500/20 text-rose-100 bg-rose-950/10' : ''} ${
-            disabled ? 'opacity-50 cursor-not-allowed bg-slate-900/40 border-slate-800/60 text-slate-500 shadow-none' : ''
-          } ${inputClassName}`}
+        <PickerTrigger
+          {...rest}
+          {...aria}
+          buttonRef={trigger}
+          id={id}
+          open={open}
+          invalid={Boolean(field.error)}
+          disabled={field.disabled}
+          icon={leftIcon}
+          display={parsed ? new Intl.DateTimeFormat(locale, displayFormat).format(parsed) : placeholder}
+          isPlaceholder={!parsed}
+          onClear={
+            clearable && parsed && !field.disabled
+              ? () => {
+                  setValue('')
+                  trigger.current?.focus()
+                }
+              : undefined
+          }
+          onClick={(e) => {
+            onClick?.(e)
+            setOpen(!open)
+          }}
+          className={cn(inputClassName, className)}
+        />
+        {name && <input type="hidden" name={name} value={value} disabled={field.disabled} />}
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchorRef={trigger}
+          role="dialog"
+          aria-label="Choose a date"
+          className={cn('w-74 p-3', menuClassName)}
         >
-          <div className="flex items-center gap-2.5 truncate">
-            <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-            <span className={!value ? 'text-slate-500' : 'text-slate-100 font-medium'}>
-              {value || placeholder}
-            </span>
-          </div>
-
-          {value && !disabled && (
-            <span
-              role="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                onChange('')
-              }}
-              className="p-1 rounded-md text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </span>
-          )}
-        </button>
-
-        {isOpen && (
-          <div className="absolute z-50 mt-1.5 w-72 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl shadow-2xl shadow-black/60 p-3 animate-in fade-in-50 zoom-in-95">
-            {/* Header: Month / Year / Prev / Next */}
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-200">
-                {monthNames[viewMonth]} {viewYear}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Presets */}
-            <div className="flex items-center gap-1.5 mb-2.5 pb-2 border-b border-slate-800/80">
-              <button
-                type="button"
-                onClick={() => handleQuickPreset('today')}
-                className="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickPreset('tomorrow')}
-                className="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-              >
-                Tomorrow
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickPreset('nextWeek')}
-                className="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-              >
-                +1 Week
-              </button>
-            </div>
-
-            {/* Weekdays */}
-            <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-400 mb-1">
-              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-                <div key={d} className="py-1">
-                  {d}
-                </div>
-              ))}
-            </div>
-
-            {/* Day grid */}
-            <div className="grid grid-cols-7 gap-1">
-              {Array.from({ length: firstDayOfMonth }).map((_, i) => (
-                <div key={`empty-${i}`} className="p-1" />
-              ))}
-              {Array.from({ length: daysInMonth(viewYear, viewMonth) }).map((_, i) => {
-                const day = i + 1
-                const mm = String(viewMonth + 1).padStart(2, '0')
-                const dd = String(day).padStart(2, '0')
-                const dateStr = `${viewYear}-${mm}-${dd}`
-                const isSelected = value === dateStr
-                const isToday =
-                  new Date().toISOString().split('T')[0] === dateStr
-                const isBeforeMin = minDate ? dateStr < minDate : false
-                const isAfterMax = maxDate ? dateStr > maxDate : false
-                const isDayDisabled = isBeforeMin || isAfterMax
-
+          <CalendarPanel
+            value={value}
+            onPick={pick}
+            isBlocked={isBlocked}
+            locale={locale}
+            weekStartsOn={weekStartsOn}
+          />
+          {presets && presets.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5 border-t border-ui-line pt-3">
+              {presets.map((preset) => {
+                const iso = typeof preset.value === 'function' ? preset.value() : preset.value
                 return (
                   <button
-                    key={day}
+                    key={preset.label}
                     type="button"
-                    disabled={isDayDisabled}
-                    onClick={() => handleSelectDay(day)}
-                    className={`p-1.5 text-xs rounded-md transition-all font-medium text-center ${
-                      isSelected
-                        ? 'bg-blue-600 text-white font-bold shadow-xs'
-                        : isToday
-                        ? 'border border-blue-500/50 text-blue-400 hover:bg-slate-800'
-                        : isDayDisabled
-                        ? 'opacity-30 cursor-not-allowed text-slate-600'
-                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                    }`}
+                    disabled={isBlocked(iso)}
+                    onClick={() => pick(iso)}
+                    className="cursor-pointer rounded-ui-sm bg-ui-muted px-2.5 py-1 text-[13px] text-ui-ink-2 outline-none transition-colors hover:bg-ui-muted-hover hover:text-ui-ink focus-visible:ring-2 focus-visible:ring-ui-accent/50 disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {day}
+                    {preset.label}
                   </button>
                 )
               })}
             </div>
-          </div>
-        )}
+          )}
+        </Popover>
+      </div>
+    </Field>
+  )
+})
+
+DatePicker.displayName = 'DatePicker'
+
+type View = 'days' | 'months' | 'years'
+
+const CELL =
+  'flex cursor-pointer items-center justify-center rounded-ui-sm text-[13px] tabular-nums outline-none transition-colors hover:bg-ui-muted focus-visible:ring-2 focus-visible:ring-ui-accent disabled:pointer-events-none disabled:opacity-30'
+const CELL_ON = 'bg-ui-accent font-medium text-ui-accent-fg hover:bg-ui-accent-hover'
+
+/** Mounted each time the popover opens, so it always starts from the current value. */
+function CalendarPanel({
+  value,
+  onPick,
+  isBlocked,
+  locale,
+  weekStartsOn,
+}: {
+  value: string
+  onPick: (iso: string) => void
+  isBlocked: (iso: string) => boolean
+  locale?: string
+  weekStartsOn: number
+}) {
+  const [cursor, setCursor] = useState(() => parseISODate(value) ?? new Date())
+  const [view, setView] = useState<View>('days')
+  const grid = useRef<HTMLDivElement>(null)
+  // Bumped whenever keyboard focus should follow the cursor to its new cell.
+  const [focusRequest, setFocusRequest] = useState(0)
+
+  const year = cursor.getFullYear()
+  const month = cursor.getMonth()
+  const cursorISO = toISODate(cursor)
+  const today = toISODate(new Date())
+
+  useEffect(() => {
+    grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+  }, [focusRequest])
+
+  const go = (next: Date, focus = false) => {
+    setCursor(next)
+    if (focus) setFocusRequest((n) => n + 1)
+  }
+  const show = (next: View, date = cursor) => {
+    setCursor(date)
+    setView(next)
+    setFocusRequest((n) => n + 1)
+  }
+
+  const step = { days: 1, months: 12, years: 144 }[view]
+  const firstYear = year - (((year % 12) + 12) % 12)
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const columns = view === 'days' ? 7 : 3
+    const shift = (n: number) =>
+      view === 'days' ? addDays(cursor, n) : addMonths(cursor, view === 'months' ? n : n * 12)
+    const weekday = (cursor.getDay() - weekStartsOn + 7) % 7
+    const next = {
+      ArrowLeft: () => shift(-1),
+      ArrowRight: () => shift(1),
+      ArrowUp: () => shift(-columns),
+      ArrowDown: () => shift(columns),
+      PageUp: () => addMonths(cursor, -step),
+      PageDown: () => addMonths(cursor, step),
+      Home: () => (view === 'days' ? addDays(cursor, -weekday) : cursor),
+      End: () => (view === 'days' ? addDays(cursor, 6 - weekday) : cursor),
+    }[e.key]
+    if (!next) return
+    e.preventDefault()
+    go(next(), true)
+  }
+
+  const monthName = (m: number, style: 'long' | 'short') =>
+    new Intl.DateTimeFormat(locale, { month: style }).format(new Date(2024, m, 1))
+
+  const start = addDays(new Date(year, month, 1), -((new Date(year, month, 1).getDay() - weekStartsOn + 7) % 7))
+  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i))
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => show(view === 'days' ? 'months' : view === 'months' ? 'years' : 'days')}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-ui-sm px-2 py-1 text-sm font-medium outline-none transition-colors hover:bg-ui-muted focus-visible:ring-2 focus-visible:ring-ui-accent/50"
+        >
+          <span aria-live="polite">
+            {view === 'days' && `${monthName(month, 'long')} ${year}`}
+            {view === 'months' && year}
+            {view === 'years' && `${firstYear} to ${firstYear + 11}`}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('size-3.5 text-ui-ink-3 transition-transform', view !== 'days' && 'rotate-180')}
+          />
+        </button>
+        <div className="flex gap-1">
+          <button type="button" aria-label="Previous" onClick={() => go(addMonths(cursor, -step))} className={cn(INNER_BUTTON, 'p-1.5')}>
+            <ChevronLeft className="size-4" />
+          </button>
+          <button type="button" aria-label="Next" onClick={() => go(addMonths(cursor, step))} className={cn(INNER_BUTTON, 'p-1.5')}>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
       </div>
 
-      {error ? (
-        <div
-          className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
-        >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{error}</span>
+      {view === 'days' && (
+        <div aria-hidden="true" className="mb-1 grid grid-cols-7 text-center text-xs text-ui-ink-3">
+          {days.slice(0, 7).map((d) => (
+            <div key={d.getDay()} className="py-1">
+              {new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d).slice(0, 2)}
+            </div>
+          ))}
         </div>
-      ) : helperText ? (
-        <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-      ) : null}
+      )}
+
+      <div
+        ref={grid}
+        role="group"
+        onKeyDown={onKeyDown}
+        className={cn('grid gap-0.5', view === 'days' ? 'grid-cols-7' : 'h-53 grid-cols-3 gap-1.5')}
+      >
+        {view === 'days' &&
+          days.map((d) => {
+            const iso = toISODate(d)
+            return (
+              <button
+                key={iso}
+                type="button"
+                tabIndex={iso === cursorISO ? 0 : -1}
+                aria-label={new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(d)}
+                aria-pressed={iso === value}
+                aria-current={iso === today ? 'date' : undefined}
+                aria-disabled={isBlocked(iso) || undefined}
+                onClick={() => !isBlocked(iso) && onPick(iso)}
+                className={cn(
+                  CELL,
+                  'relative h-8.5',
+                  d.getMonth() !== month && 'text-ui-ink-3',
+                  iso === today &&
+                    'font-semibold text-ui-accent-ink after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-current',
+                  iso === value && CELL_ON,
+                  isBlocked(iso) && 'cursor-not-allowed line-through opacity-35 hover:bg-transparent'
+                )}
+              >
+                {d.getDate()}
+              </button>
+            )
+          })}
+        {view === 'months' &&
+          Array.from({ length: 12 }, (_, m) => (
+            <button
+              key={m}
+              type="button"
+              tabIndex={m === month ? 0 : -1}
+              onClick={() => show('days', addMonths(cursor, m - month))}
+              className={cn(CELL, m === month && CELL_ON)}
+            >
+              {monthName(m, 'short')}
+            </button>
+          ))}
+        {view === 'years' &&
+          Array.from({ length: 12 }, (_, i) => firstYear + i).map((y) => (
+            <button
+              key={y}
+              type="button"
+              tabIndex={y === year ? 0 : -1}
+              onClick={() => show('months', addMonths(cursor, (y - year) * 12))}
+              className={cn(CELL, y === year && CELL_ON)}
+            >
+              {y}
+            </button>
+          ))}
+      </div>
     </div>
   )
 }

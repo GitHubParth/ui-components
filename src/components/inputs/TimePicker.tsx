@@ -1,259 +1,277 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { Clock, AlertCircle, X } from 'lucide-react'
+import React, { forwardRef, useEffect, useId, useRef } from 'react'
+import { Clock } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import type { ControlProps, FieldProps } from '../internal/fieldStyles'
+import { PickerTrigger } from '../internal/PickerTrigger'
+import { Popover } from '../internal/Popover'
+import { useControllable } from '../internal/useControllable'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
-export interface TimePickerProps {
-  value?: string // HH:mm or HH:mm:ss
-  onChange: (time: string) => void
-  label?: string
+export interface TimePickerOwnProps extends FieldProps, ControlProps {
+  /** 24-hour `HH:mm`, or `''` for empty. */
+  value?: string
+  defaultValue?: string
+  onChange?: (time: string) => void
   placeholder?: string
-  helperText?: string
-  error?: string
-  required?: boolean
-  disabled?: boolean
+  leftIcon?: React.ReactNode
+  /** Shows AM/PM. The value is 24-hour either way. */
   use12Hours?: boolean
-  containerClassName?: string
-  labelClassName?: string
+  /** Gap between the minutes on offer. */
+  minuteStep?: number
+  /** Earliest allowed time, `HH:mm`. */
+  minTime?: string
+  /** Latest allowed time, `HH:mm`. */
+  maxTime?: string
+  /** Shortcut that fills in the current time. */
+  showNow?: boolean
+  clearable?: boolean
+  name?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   inputClassName?: string
-  errorClassName?: string
+  menuClassName?: string
 }
 
-export const TimePicker: React.FC<TimePickerProps> = ({
-  value = '',
-  onChange,
-  label,
-  placeholder = 'Select time...',
-  helperText,
-  error,
-  required,
-  disabled,
-  use12Hours = true,
-  containerClassName = '',
-  labelClassName = '',
-  inputClassName = '',
-  errorClassName = '',
-}) => {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
+export interface TimePickerProps
+  extends TimePickerOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof TimePickerOwnProps | 'type' | 'children'> {}
 
-  // Parse current value
-  const [selectedHour, setSelectedHour] = useState('12')
-  const [selectedMinute, setSelectedMinute] = useState('00')
-  const [selectedPeriod, setSelectedPeriod] = useState<'AM' | 'PM'>('PM')
+const pad = (n: number) => String(n).padStart(2, '0')
 
-  useEffect(() => {
-    if (value) {
-      const parts = value.split(':')
-      if (parts.length >= 2) {
-        let h = parseInt(parts[0], 10)
-        const m = parts[1]
-        if (use12Hours) {
-          const period = h >= 12 ? 'PM' : 'AM'
-          if (h > 12) h -= 12
-          if (h === 0) h = 12
-          setSelectedHour(String(h).padStart(2, '0'))
-          setSelectedMinute(m.slice(0, 2))
-          setSelectedPeriod(period)
-        } else {
-          setSelectedHour(String(h).padStart(2, '0'))
-          setSelectedMinute(m.slice(0, 2))
-        }
-      }
-    }
-  }, [value, use12Hours])
+function parseTime(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value)
+  return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null
+}
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+export const TimePicker = forwardRef<HTMLButtonElement, TimePickerProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    value: valueProp,
+    defaultValue = '',
+    onChange,
+    placeholder = 'Pick a time',
+    leftIcon = <Clock />,
+    use12Hours = true,
+    minuteStep = 5,
+    minTime,
+    maxTime,
+    showNow = true,
+    clearable = true,
+    name,
+    open: openProp,
+    onOpenChange,
+    className,
+    inputClassName,
+    menuClassName,
+    onClick,
+    ...rest
+  } = control
 
-  const emitTime = (h: string, m: string, p?: 'AM' | 'PM') => {
-    if (use12Hours) {
-      let numericHour = parseInt(h, 10)
-      const period = p || selectedPeriod
-      if (period === 'PM' && numericHour < 12) numericHour += 12
-      if (period === 'AM' && numericHour === 12) numericHour = 0
-      const formatted24 = `${String(numericHour).padStart(2, '0')}:${m}`
-      onChange(formatted24)
-    } else {
-      onChange(`${h}:${m}`)
-    }
+  const trigger = useForwardedRef<HTMLButtonElement>(ref)
+  const [value, setValue] = useControllable(valueProp, onChange, defaultValue)
+  const [open, setOpen] = useControllable(openProp, onOpenChange, false)
+
+  const time = parseTime(value)
+  const hour = time?.hour ?? 9
+  const minute = time?.minute ?? 0
+  const pm = hour >= 12
+
+  const inRange = (t: string) => (!minTime || t >= minTime) && (!maxTime || t <= maxTime)
+  // An hour is reachable when any part of it is in range; the minute is then nudged into range.
+  const hourAllowed = (h: number) => inRange(`${pad(h)}:00`) || inRange(`${pad(h)}:59`) || [minTime, maxTime].some((t) => t?.startsWith(pad(h)))
+  const set = (h: number, m: number) => {
+    let next = `${pad(h)}:${pad(m)}`
+    if (minTime && next < minTime) next = minTime
+    if (maxTime && next > maxTime) next = maxTime
+    setValue(next)
   }
 
-  const hours = use12Hours
-    ? Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
-    : Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
+  const step = Math.max(1, Math.min(60, Math.floor(minuteStep)))
+  const minutes = Array.from({ length: Math.ceil(60 / step) }, (_, i) => i * step)
+  if (time && !minutes.includes(minute)) {
+    minutes.push(minute)
+    minutes.sort((a, b) => a - b)
+  }
 
-  const minutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']
+  const display = time
+    ? use12Hours
+      ? `${hour % 12 || 12}:${pad(minute)} ${pm ? 'PM' : 'AM'}`
+      : `${pad(hour)}:${pad(minute)}`
+    : placeholder
 
-  const displayTime = () => {
-    if (!value) return ''
-    if (use12Hours) {
-      const parts = value.split(':')
-      let h = parseInt(parts[0], 10)
-      const m = parts[1]
-      const period = h >= 12 ? 'PM' : 'AM'
-      if (h > 12) h -= 12
-      if (h === 0) h = 12
-      return `${h}:${m} ${period}`
-    }
-    return value
+  const hours = use12Hours ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : Array.from({ length: 24 }, (_, i) => i)
+  const to24 = (h: number, isPM: boolean) => (use12Hours ? (h % 12) + (isPM ? 12 : 0) : h)
+
+  return (
+    <Field {...field}>
+      <div className="relative">
+        <PickerTrigger
+          {...rest}
+          {...aria}
+          buttonRef={trigger}
+          id={id}
+          open={open}
+          invalid={Boolean(field.error)}
+          disabled={field.disabled}
+          icon={leftIcon}
+          display={display}
+          isPlaceholder={!time}
+          onClear={
+            clearable && time && !field.disabled
+              ? () => {
+                  setValue('')
+                  trigger.current?.focus()
+                }
+              : undefined
+          }
+          onClick={(e) => {
+            onClick?.(e)
+            setOpen(!open)
+          }}
+          className={cn(inputClassName, className)}
+        />
+        {name && <input type="hidden" name={name} value={value} disabled={field.disabled} />}
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchorRef={trigger}
+          role="dialog"
+          aria-label="Choose a time"
+          className={cn('min-w-44', menuClassName)}
+        >
+          <div className="flex h-54 divide-x divide-ui-line">
+            <Column
+              label="Hour"
+              autoFocus
+              items={hours.map((h) => ({
+                key: h,
+                text: pad(h),
+                selected: Boolean(time) && to24(h, pm) === hour,
+                disabled: !hourAllowed(to24(h, pm)),
+                pick: () => set(to24(h, pm), minute),
+              }))}
+            />
+            <Column
+              label="Minute"
+              items={minutes.map((m) => ({
+                key: m,
+                text: pad(m),
+                selected: Boolean(time) && m === minute,
+                disabled: !inRange(`${pad(hour)}:${pad(m)}`),
+                pick: () => set(hour, m),
+              }))}
+            />
+            {use12Hours && (
+              <Column
+                label="AM or PM"
+                items={['AM', 'PM'].map((text, i) => ({
+                  key: text,
+                  text,
+                  selected: Boolean(time) && pm === Boolean(i),
+                  disabled: i ? maxTime !== undefined && maxTime < '12:00' : minTime !== undefined && minTime >= '12:00',
+                  pick: () => set((hour % 12) + i * 12, minute),
+                }))}
+              />
+            )}
+          </div>
+          <div className="flex items-center justify-between border-t border-ui-line p-2">
+            {showNow ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date()
+                  set(now.getHours(), now.getMinutes())
+                }}
+                className="cursor-pointer rounded-ui-sm px-2 py-1 text-[13px] text-ui-ink-2 outline-none hover:bg-ui-muted hover:text-ui-ink focus-visible:ring-2 focus-visible:ring-ui-accent/50"
+              >
+                Now
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                trigger.current?.focus()
+              }}
+              className="cursor-pointer rounded-ui-sm px-2 py-1 text-[13px] font-medium text-ui-accent-ink outline-none hover:bg-ui-accent-soft focus-visible:ring-2 focus-visible:ring-ui-accent/50"
+            >
+              Done
+            </button>
+          </div>
+        </Popover>
+      </div>
+    </Field>
+  )
+})
+
+TimePicker.displayName = 'TimePicker'
+
+interface ColumnItem {
+  key: string | number
+  text: string
+  selected: boolean
+  disabled: boolean
+  pick: () => void
+}
+
+/** One scrolling list. Up/Down moves inside it, Left/Right moves to the neighbouring list. */
+function Column({ label, items, autoFocus }: { label: string; items: ColumnItem[]; autoFocus?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const selectedIndex = items.findIndex((i) => i.selected)
+  const tabStop = selectedIndex >= 0 ? selectedIndex : items.findIndex((i) => !i.disabled)
+
+  useEffect(() => {
+    const el = ref.current
+    const current = el?.querySelector<HTMLElement>('[tabindex="0"]')
+    if (!el || !current) return
+    el.scrollTop = current.offsetTop - el.clientHeight / 2 + current.clientHeight / 2
+    if (autoFocus) current.focus({ preventScroll: true })
+  }, [autoFocus])
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    let target: HTMLElement | null | undefined
+    if (e.key === 'ArrowDown') target = buttons[(i + 1) % buttons.length]
+    else if (e.key === 'ArrowUp') target = buttons[(i - 1 + buttons.length) % buttons.length]
+    else if (e.key === 'ArrowRight') target = e.currentTarget.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')
+    else if (e.key === 'ArrowLeft') target = e.currentTarget.previousElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')
+    else return
+    e.preventDefault()
+    target?.focus()
   }
 
   return (
-    <div className={`flex flex-col gap-1.5 w-full text-left relative ${containerClassName}`} ref={containerRef}>
-      {label && (
-        <label
-          className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-            disabled ? 'opacity-60 cursor-not-allowed' : ''
-          } ${labelClassName}`}
-        >
-          {label}
-          {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-        </label>
-      )}
-
-      <div className="relative">
+    <div
+      ref={ref}
+      role="listbox"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className="ui-scroll relative flex flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5"
+    >
+      {items.map((item, i) => (
         <button
+          key={item.key}
           type="button"
-          disabled={disabled}
-          onClick={() => setIsOpen(!isOpen)}
-          className={`w-full min-h-10.5 flex items-center justify-between bg-slate-900/80 text-slate-100 text-xs sm:text-sm rounded-lg border px-3.5 py-2 transition-all duration-200 outline-none text-left shadow-xs border-slate-800 hover:border-slate-700 ${
-            isOpen ? 'border-blue-500/80 ring-3 ring-blue-500/15 bg-slate-900' : ''
-          } ${error ? 'border-rose-500/80 ring-rose-500/20 text-rose-100 bg-rose-950/10' : ''} ${
-            disabled ? 'opacity-50 cursor-not-allowed bg-slate-900/40 border-slate-800/60 text-slate-500 shadow-none' : ''
-          } ${inputClassName}`}
-        >
-          <div className="flex items-center gap-2.5 truncate">
-            <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-            <span className={!value ? 'text-slate-500' : 'text-slate-100 font-medium'}>
-              {displayTime() || placeholder}
-            </span>
-          </div>
-
-          {value && !disabled && (
-            <span
-              role="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                onChange('')
-              }}
-              className="p-1 rounded-md text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </span>
+          role="option"
+          aria-selected={item.selected}
+          tabIndex={i === tabStop ? 0 : -1}
+          disabled={item.disabled}
+          onClick={item.pick}
+          className={cn(
+            'shrink-0 cursor-pointer rounded-ui-sm px-3 py-1.5 text-center text-[13px] tabular-nums outline-none transition-colors hover:bg-ui-muted focus-visible:ring-2 focus-visible:ring-ui-accent disabled:pointer-events-none disabled:opacity-30',
+            item.selected && 'bg-ui-accent font-medium text-ui-accent-fg hover:bg-ui-accent-hover'
           )}
-        </button>
-
-        {isOpen && (
-          <div className="absolute z-50 mt-1.5 w-64 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl shadow-2xl shadow-black/60 p-3 animate-in fade-in-50 zoom-in-95">
-            <div className="text-xs font-semibold text-slate-200 pb-2 border-b border-slate-800 flex items-center justify-between">
-              <span>Select Time</span>
-              {use12Hours && (
-                <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPeriod('AM')
-                      emitTime(selectedHour, selectedMinute, 'AM')
-                    }}
-                    className={`px-2 py-0.5 rounded text-xs font-semibold transition-colors ${
-                      selectedPeriod === 'AM'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    AM
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPeriod('PM')
-                      emitTime(selectedHour, selectedMinute, 'PM')
-                    }}
-                    className={`px-2 py-0.5 rounded text-xs font-semibold transition-colors ${
-                      selectedPeriod === 'PM'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    PM
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 mt-2.5">
-              {/* Hours List */}
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-slate-400 mb-1 text-center">
-                  Hour
-                </span>
-                <div className="max-h-40 overflow-y-auto space-y-1 p-1 bg-slate-950/60 rounded-lg border border-slate-800">
-                  {hours.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => {
-                        setSelectedHour(h)
-                        emitTime(h, selectedMinute)
-                      }}
-                      className={`w-full py-1 text-xs rounded transition-colors text-center font-mono ${
-                        selectedHour === h
-                          ? 'bg-blue-600 text-white font-bold'
-                          : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {h}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Minutes List */}
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-slate-400 mb-1 text-center">
-                  Minute
-                </span>
-                <div className="max-h-40 overflow-y-auto space-y-1 p-1 bg-slate-950/60 rounded-lg border border-slate-800">
-                  {minutes.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        setSelectedMinute(m)
-                        emitTime(selectedHour, m)
-                      }}
-                      className={`w-full py-1 text-xs rounded transition-colors text-center font-mono ${
-                        selectedMinute === m
-                          ? 'bg-blue-600 text-white font-bold'
-                          : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {error ? (
-        <div
-          className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      ) : helperText ? (
-        <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-      ) : null}
+          {item.text}
+        </button>
+      ))}
     </div>
   )
 }
