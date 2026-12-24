@@ -17,7 +17,7 @@ export function Text({ children }: { children: string }) {
   )
 }
 
-/** Section heading. Links such as `#/button/props` scroll to its id, and it is listed under "On this page". */
+/** Section heading. Links such as `/button/props` scroll to its id, and it is listed under "On this page". */
 export function Heading({ id, children }: { id: string; children: React.ReactNode }) {
   return (
     <h2 id={id} data-toc className="scroll-mt-20 text-xl leading-7 font-semibold tracking-[-0.015em]">

@@ -282,14 +282,14 @@ export const PLAYGROUNDS: Record<string, PlaygroundDef> = {
   'profile-avatar': {
     job: 'Recognize a person',
     controls: ['size', 'shape', 'name', 'src', 'color', 'showStatus', 'status', 'ring', 'isEditable'],
-    labels: { src: { '': 'No photo', 'elena.svg': 'A photo', '/missing.jpg': 'A broken link' } },
+    labels: { src: { '': 'No photo', '/elena.svg': 'A photo', '/missing.jpg': 'A broken link' } },
     choices: {
-      src: { '': 'Leave it out to show initials.', 'elena.svg': 'Any image address.', '/missing.jpg': 'Falls back to the initials.' },
+      src: { '': 'Leave it out to show initials.', '/elena.svg': 'Any image address.', '/missing.jpg': 'Falls back to the initials.' },
     },
     initial: { name: 'Elena Rostova', size: '2xl', color: 'blue', showStatus: true },
     card: (
       <div className="flex items-center gap-3">
-        <UI.ProfileAvatar name="Elena Rostova" src="elena.svg" size="lg" showStatus />
+        <UI.ProfileAvatar name="Elena Rostova" src="/elena.svg" size="lg" showStatus />
         <UI.ProfileAvatar name="Marcus Lee" color="blue" size="lg" />
         <UI.ProfileAvatar name="Amara Okafor" color="emerald" size="lg" />
       </div>

@@ -48,10 +48,10 @@ function Hero() {
           Buttons, form fields, dialogs and tables that already look good together. Install one package and start on your own screens.
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
-          <Button href="#/setup" variant="primary" size="lg">
+          <Button href="/setup" variant="primary" size="lg">
             Get started
           </Button>
-          <Button href="#/components" variant="outline" size="lg">
+          <Button href="/components" variant="outline" size="lg">
             Browse components
           </Button>
         </div>
@@ -135,7 +135,7 @@ function Inside() {
               ['Amara Okafor', 'Viewer', 'offline'],
             ].map(([name, role, status], i) => (
               <li key={name} className="flex items-center gap-3 px-3.5 py-2.5">
-                <ProfileAvatar name={name} src={i === 0 ? 'elena.svg' : undefined} size="sm" color="auto" showStatus status={status as 'online'} />
+                <ProfileAvatar name={name} src={i === 0 ? '/elena.svg' : undefined} size="sm" color="auto" showStatus status={status as 'online'} />
                 <span className="text-sm font-medium">{name}</span>
                 <span className="ml-auto text-[13px] text-ui-ink-3">{role}</span>
               </li>
@@ -173,7 +173,7 @@ function Panel({ category, title, text, className, children }: PanelProps) {
         <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm leading-6">
           {items.map((c) => (
             <li key={c.slug}>
-              <a href={`#/${c.slug}`} className="font-medium text-ui-accent-ink underline-offset-4 hover:underline">
+              <a href={`/${c.slug}`} className="font-medium text-ui-accent-ink underline-offset-4 hover:underline">
                 {c.name}
               </a>
             </li>
@@ -354,7 +354,7 @@ function Closing() {
               <CopyButton text={INSTALL} />
             </div>
           </div>
-          <Button href="#/setup" variant="primary" size="lg" rightIcon={<ArrowRight />}>
+          <Button href="/setup" variant="primary" size="lg" rightIcon={<ArrowRight />}>
             Read the setup guide
           </Button>
         </div>
@@ -381,7 +381,7 @@ function FooterList({ title, links }: { title: string; links: [name: string, slu
       <ul className="mt-2">
         {links.map(([name, slug]) => (
           <li key={slug}>
-            <a href={`#/${slug}`} className="block py-1 text-ui-ink-2 transition-colors hover:text-ui-ink">
+            <a href={`/${slug}`} className="block py-1 text-ui-ink-2 transition-colors hover:text-ui-ink">
               {name}
             </a>
           </li>

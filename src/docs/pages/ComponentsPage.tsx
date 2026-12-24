@@ -33,7 +33,7 @@ function Card({ doc }: { doc: ComponentDoc }) {
       </div>
       <div className="border-t border-ui-line px-4 py-3">
         <h3 className="text-[15px] leading-6 font-semibold">
-          <a href={`#/${doc.slug}`} className="outline-none after:absolute after:inset-0">
+          <a href={`/${doc.slug}`} className="outline-none after:absolute after:inset-0">
             {doc.name}
           </a>
         </h3>

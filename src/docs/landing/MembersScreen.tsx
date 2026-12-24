@@ -34,7 +34,7 @@ const columns: ColumnDef<Member>[] = [
     sortable: true,
     render: (m) => (
       <div className="flex items-center gap-3">
-        <ProfileAvatar name={m.name} src={m.id === 1 ? 'elena.svg' : undefined} size="sm" color="auto" />
+        <ProfileAvatar name={m.name} src={m.id === 1 ? '/elena.svg' : undefined} size="sm" color="auto" />
         <div className="min-w-0">
           <div className="font-medium whitespace-nowrap">{m.name}</div>
           <div className="text-[13px] text-ui-ink-3">{m.email}</div>

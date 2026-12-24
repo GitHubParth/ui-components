@@ -21,8 +21,6 @@ export default defineConfig(({ command, mode }) => {
   const isLibrary = command === 'build' && mode !== 'docs'
 
   return {
-    // Relative URLs, so the docs can be hosted under any path.
-    base: mode === 'docs' ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),

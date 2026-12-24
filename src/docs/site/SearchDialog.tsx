@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import { Modal, TextInput } from '@thepadhiar/ui-components'
 import { COMPONENTS, GUIDES } from '../data'
 import { PLAYGROUNDS } from '../playgrounds'
+import { navigate } from './useRoute'
 
 interface Hit {
   href: string
@@ -13,13 +14,13 @@ interface Hit {
 }
 
 const PAGES: Hit[] = [
-  ...COMPONENTS.map((c) => ({ href: `#/${c.slug}`, title: c.name, detail: PLAYGROUNDS[c.slug].job, also: c.summary })),
-  ...GUIDES.map((g) => ({ href: `#/${g.slug}`, title: g.name, detail: g.summary })),
+  ...COMPONENTS.map((c) => ({ href: `/${c.slug}`, title: c.name, detail: PLAYGROUNDS[c.slug].job, also: c.summary })),
+  ...GUIDES.map((g) => ({ href: `/${g.slug}`, title: g.name, detail: g.summary })),
 ]
 const PROPS: Hit[] = COMPONENTS.flatMap((c) =>
   c.groups
     .filter((g) => !['Label and message', 'Styling', 'From Modal', 'Wrappers'].includes(g.title))
-    .flatMap((g) => Object.keys(g.props).map((name) => ({ href: `#/${c.slug}/${name}`, title: name, detail: `Prop of ${c.name}` })))
+    .flatMap((g) => Object.keys(g.props).map((name) => ({ href: `/${c.slug}/${name}`, title: name, detail: `Prop of ${c.name}` })))
 )
 
 /** Finds by name, by prop, or by what it is for: every word has to appear somewhere. */
@@ -40,7 +41,7 @@ export function SearchDialog({ isOpen, onClose }: { isOpen: boolean; onClose: ()
 
   const go = (hit: Hit | undefined) => {
     if (!hit) return
-    window.location.hash = hit.href
+    navigate(hit.href)
     onClose()
   }
 

@@ -31,7 +31,7 @@ export function OnThisPage({ page }: { page: string }) {
       {entries.map((e) => (
         <a
           key={e.id}
-          href={`#/${page}/${e.id}`}
+          href={`/${page}/${e.id}`}
           aria-current={e.id === current || undefined}
           className="block py-1 text-ui-ink-2 transition-colors hover:text-ui-ink aria-[current]:font-medium aria-[current]:text-ui-accent-ink"
         >

@@ -7,7 +7,7 @@ export default function Example() {
       containerClassName="max-w-sm"
       label="Password"
       labelAddon={
-        <a href="#/text-input" className="text-ui-accent-ink hover:underline">
+        <a href="/text-input" className="text-ui-accent-ink hover:underline">
           Forgot password?
         </a>
       }

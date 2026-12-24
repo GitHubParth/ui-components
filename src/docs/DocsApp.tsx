@@ -81,7 +81,7 @@ export function DocsApp() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
           />
-          <a href="#/" className="flex shrink-0 items-center gap-2.5 text-base font-bold tracking-[-0.02em]">
+          <a href="/" className="flex shrink-0 items-center gap-2.5 text-base font-bold tracking-[-0.02em]">
             <Logo />
             UI Components
           </a>
@@ -89,7 +89,7 @@ export function DocsApp() {
             {LINKS.map((link) => (
               <a
                 key={link.slug}
-                href={`#/${link.slug}`}
+                href={`/${link.slug}`}
                 aria-current={link.slug === page ? 'page' : undefined}
                 className="rounded-ui-sm px-3 py-1.5 text-sm font-medium text-ui-ink-2 outline-none transition-colors hover:text-ui-ink focus-visible:ring-2 focus-visible:ring-ui-accent/50 aria-[current]:text-ui-ink"
               >
@@ -169,7 +169,7 @@ function NavGroup({ title, items, page }: { title: string; items: { slug: string
         {items.map((item) => (
           <li key={item.slug}>
             <a
-              href={`#/${item.slug}`}
+              href={`/${item.slug}`}
               aria-current={item.slug === page ? 'page' : undefined}
               className="block rounded-ui-sm px-2.5 py-1.5 text-sm leading-5 text-ui-ink-2 outline-none transition-colors hover:bg-ui-muted hover:text-ui-ink focus-visible:ring-2 focus-visible:ring-ui-accent/50 max-lg:py-2.5 max-lg:text-[15px] aria-[current]:bg-ui-accent-soft aria-[current]:font-medium aria-[current]:text-ui-accent-ink"
             >
@@ -185,7 +185,7 @@ function NavGroup({ title, items, page }: { title: string; items: { slug: string
 function PageLink({ to, back }: { to?: { slug: string; name: string }; back?: boolean }) {
   if (!to) return <span />
   return (
-    <a href={`#/${to.slug}`} className="inline-flex items-center gap-2 text-ui-ink-2 transition-colors hover:text-ui-ink">
+    <a href={`/${to.slug}`} className="inline-flex items-center gap-2 text-ui-ink-2 transition-colors hover:text-ui-ink">
       {back && <ArrowLeft aria-hidden="true" className="size-4" />}
       {to.name}
       {!back && <ArrowRight aria-hidden="true" className="size-4" />}

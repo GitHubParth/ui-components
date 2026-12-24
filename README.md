@@ -2,6 +2,8 @@
 
 React components for admin screens: form fields, dialogs, avatars and a data table. Styled with Tailwind CSS 4, typed in TypeScript, with light and dark mode and ready-made Formik fields.
 
+**[Read the docs and try every component](https://thepadhiar-ui-components.vercel.app)**
+
 ## Set it up
 
 You need React 18 or later and Tailwind CSS 4.
@@ -52,7 +54,7 @@ export function InviteForm() {
 
 ## Read the docs
 
-- **Docs site.** Run `npm install` and `npm run dev` in this repository. Every component has a page with a live preview, controls to adjust it, code to copy, examples, and a table of every prop with its allowed values and default.
+- **[Docs site](https://thepadhiar-ui-components.vercel.app).** Every component has a page with a live preview, controls to adjust it, code to copy, examples, and a table of every prop with its allowed values and default.
 - **[COMPONENTS.md](./COMPONENTS.md).** The same reference as one long file.
 
 ## What is in it
@@ -152,7 +154,7 @@ const page = paginateRows(found, pageNumber, pageSize)
 | --- | --- |
 | `npm run dev` | Opens the docs site and reloads as you edit |
 | `npm run build` | Checks types and builds the package into `dist` |
-| `npm run build:docs` | Builds the docs site into `docs-dist`, ready for any static host |
+| `npm run build:docs` | Builds the docs site into `docs-dist`, for a host that sends every path to `index.html`. `vercel.json` sets this up on Vercel |
 | `npm run docs:md` | Rewrites `COMPONENTS.md` |
 | `npm run lint` | Checks the code style |
 
