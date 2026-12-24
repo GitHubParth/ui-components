@@ -1,118 +1,169 @@
-import React, { useState } from 'react'
-import { User, Camera } from 'lucide-react'
+import React, { forwardRef, useState } from 'react'
+import { Camera, User } from 'lucide-react'
+import { cn } from '../internal/cn'
 
 export type AvatarShape = 'circle' | 'square' | 'rounded' | 'squircle'
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'
 export type AvatarStatus = 'online' | 'offline' | 'busy' | 'away'
+export type AvatarColor = 'neutral' | 'blue' | 'sky' | 'emerald' | 'amber' | 'rose' | 'auto'
 
-export interface ProfileAvatarProps {
+export interface ProfileAvatarOwnProps {
   src?: string
   alt?: string
+  /** Used for the initials, and as the alt text when `alt` is not set. */
   name?: string
+  /** Shown when there is neither a working image nor a name. */
+  fallbackIcon?: React.ReactNode
   shape?: AvatarShape
-  size?: AvatarSize
+  /** A named size, or any number of pixels. */
+  size?: AvatarSize | number
+  /** Tint behind the initials. `auto` picks one from the name, so a person keeps their color. */
+  color?: AvatarColor
+  /** Outline that separates the avatar from what it overlaps, e.g. in a stack. */
+  ring?: boolean
   status?: AvatarStatus
   showStatus?: boolean
   isEditable?: boolean
-  onEditClick?: () => void
-  className?: string
+  onEditClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  editLabel?: string
+  /** Extra attributes for the inner `<img>`, e.g. `loading` or `srcSet`. */
+  imgProps?: Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt'>
 }
 
-const SIZE_CONFIG: Record<
-  AvatarSize,
-  { box: string; textSize: string; iconSize: string; statusDot: string }
-> = {
-  xs: { box: 'w-6 h-6', textSize: 'text-[10px]', iconSize: 'w-3 h-3', statusDot: 'w-1.5 h-1.5' },
-  sm: { box: 'w-8 h-8', textSize: 'text-xs', iconSize: 'w-4 h-4', statusDot: 'w-2 h-2' },
-  md: { box: 'w-10 h-10', textSize: 'text-sm font-semibold', iconSize: 'w-5 h-5', statusDot: 'w-2.5 h-2.5' },
-  lg: { box: 'w-14 h-14', textSize: 'text-base font-bold', iconSize: 'w-6 h-6', statusDot: 'w-3 h-3' },
-  xl: { box: 'w-20 h-20', textSize: 'text-xl font-bold', iconSize: 'w-8 h-8', statusDot: 'w-4 h-4' },
-  '2xl': { box: 'w-28 h-28', textSize: 'text-2xl font-bold', iconSize: 'w-10 h-10', statusDot: 'w-5 h-5' },
-}
+export interface ProfileAvatarProps
+  extends ProfileAvatarOwnProps,
+    Omit<React.HTMLAttributes<HTMLSpanElement>, keyof ProfileAvatarOwnProps | 'children'> {}
 
-const SHAPE_CONFIG: Record<AvatarShape, string> = {
+const SIZE: Record<AvatarSize, number> = { xs: 24, sm: 32, md: 40, lg: 56, xl: 80, '2xl': 112 }
+
+const SHAPE: Record<AvatarShape, string> = {
   circle: 'rounded-full',
   square: 'rounded-none',
-  rounded: 'rounded-xl',
+  rounded: 'rounded-ui-lg',
   squircle: 'rounded-[28%]',
 }
 
-const STATUS_CONFIG: Record<AvatarStatus, { bg: string; label: string }> = {
-  online: { bg: 'bg-emerald-400 ring-2 ring-slate-950', label: 'Online' },
-  busy: { bg: 'bg-rose-500 ring-2 ring-slate-950', label: 'Busy' },
-  away: { bg: 'bg-amber-400 ring-2 ring-slate-950', label: 'Away' },
-  offline: { bg: 'bg-slate-500 ring-2 ring-slate-950', label: 'Offline' },
+const COLOR: Record<Exclude<AvatarColor, 'auto'>, string> = {
+  neutral: 'bg-ui-muted-hover text-ui-ink-2',
+  blue: 'bg-ui-accent-soft text-ui-accent-ink',
+  sky: 'bg-ui-info-soft text-ui-info-ink',
+  emerald: 'bg-ui-success-soft text-ui-success-ink',
+  amber: 'bg-ui-warning-soft text-ui-warning-ink',
+  rose: 'bg-ui-danger-soft text-ui-danger-ink',
+}
+const AUTO = ['blue', 'sky', 'emerald', 'amber', 'rose'] as const
+
+const STATUS: Record<AvatarStatus, { dot: string; label: string }> = {
+  online: { dot: 'bg-emerald-500', label: 'Online' },
+  busy: { dot: 'bg-rose-500', label: 'Busy' },
+  away: { dot: 'bg-amber-400', label: 'Away' },
+  offline: { dot: 'bg-slate-400', label: 'Offline' },
 }
 
-export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
-  src,
-  alt = 'Avatar',
-  name,
-  shape = 'circle',
-  size = 'md',
-  status = 'online',
-  showStatus = false,
-  isEditable = false,
-  onEditClick,
-  className = '',
-}) => {
-  const [imageError, setImageError] = useState(false)
-  const sizeStyles = SIZE_CONFIG[size] || SIZE_CONFIG.md
-  const shapeStyles = SHAPE_CONFIG[shape] || SHAPE_CONFIG.circle
-  const statusStyles = STATUS_CONFIG[status] || STATUS_CONFIG.online
+function initialsOf(name: string | undefined): string {
+  const parts = name?.trim().split(/\s+/).filter(Boolean) ?? []
+  if (parts.length === 0) return ''
+  const letters = parts.length === 1 ? [...parts[0]].slice(0, 2) : [[...parts[0]][0], [...parts[parts.length - 1]][0]]
+  return letters.join('').toUpperCase()
+}
 
-  const getInitials = (nameStr?: string) => {
-    if (!nameStr) return ''
-    const parts = nameStr.trim().split(' ')
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase()
-    }
-    return nameStr.slice(0, 2).toUpperCase()
-  }
+function colorOf(name: string | undefined) {
+  let hash = 0
+  for (const c of name ?? '') hash = (hash * 31 + c.charCodeAt(0)) >>> 0
+  return AUTO[hash % AUTO.length]
+}
 
-  const initials = getInitials(name)
+export const ProfileAvatar = forwardRef<HTMLSpanElement, ProfileAvatarProps>(
+  (
+    {
+      src,
+      alt,
+      name,
+      fallbackIcon = <User />,
+      shape = 'circle',
+      size = 'md',
+      color = 'neutral',
+      ring = false,
+      status = 'online',
+      showStatus = false,
+      isEditable = false,
+      onEditClick,
+      editLabel = 'Change photo',
+      imgProps,
+      className,
+      style,
+      ...props
+    },
+    ref
+  ) => {
+    // Remember which URL failed, so a new `src` gets its own chance.
+    const [failedSrc, setFailedSrc] = useState<string>()
+    const px = typeof size === 'number' ? size : (SIZE[size] ?? SIZE.md)
+    const initials = initialsOf(name)
+    const label = alt ?? name ?? 'Profile picture'
+    const showImage = src && src !== failedSrc
+    const statusInfo = STATUS[status] ?? STATUS.online
+    const dot = Math.max(8, Math.round(px * 0.24))
 
-  return (
-    <div className={`relative inline-flex shrink-0 ${sizeStyles.box} ${className}`}>
-      {/* Avatar Container */}
-      <div
-        className={`w-full h-full ${shapeStyles} overflow-hidden bg-slate-800 border border-slate-700/80 flex items-center justify-center select-none shadow-xs group`}
+    return (
+      <span
+        {...props}
+        ref={ref}
+        style={{ width: px, height: px, fontSize: Math.max(10, px * 0.38), ...style }}
+        className={cn('relative inline-flex shrink-0 align-middle select-none', SHAPE[shape], className)}
       >
-        {src && !imageError ? (
-          <img
-            src={src}
-            alt={alt || name || 'Profile avatar'}
-            onError={() => setImageError(true)}
-            className="w-full h-full object-cover"
-          />
-        ) : initials ? (
-          <span className={`text-slate-200 font-semibold tracking-wider ${sizeStyles.textSize}`}>
-            {initials}
-          </span>
-        ) : (
-          <User className={`${sizeStyles.iconSize} text-slate-400`} />
-        )}
-
-        {/* Hover Camera Overlay if editable */}
-        {isEditable && (
-          <button
-            type="button"
-            onClick={onEditClick}
-            className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity duration-200 cursor-pointer"
-            title="Update profile picture"
-          >
-            <Camera className={`${sizeStyles.iconSize} drop-shadow-md`} />
-          </button>
-        )}
-      </div>
-
-      {/* Online Status Dot */}
-      {showStatus && (
         <span
-          className={`absolute bottom-0 right-0 rounded-full ${sizeStyles.statusDot} ${statusStyles.bg}`}
-          title={statusStyles.label}
-        />
-      )}
-    </div>
-  )
-}
+          className={cn(
+            'relative flex size-full items-center justify-center overflow-hidden rounded-[inherit] leading-none font-medium [&_svg]:size-[1.15em]',
+            COLOR[color === 'auto' ? colorOf(name) : color],
+            ring && 'ring-2 ring-ui-surface'
+          )}
+        >
+          {showImage ? (
+            <img
+              {...imgProps}
+              src={src}
+              alt={label}
+              onError={(e) => {
+                setFailedSrc(src)
+                imgProps?.onError?.(e)
+              }}
+              className={cn('size-full object-cover', imgProps?.className)}
+            />
+          ) : (
+            <span role="img" aria-label={label} className="inline-flex">
+              {initials || fallbackIcon}
+            </span>
+          )}
+          <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] ring-1 ring-ui-ink/10 ring-inset" />
+          {isEditable && (
+            <button
+              type="button"
+              aria-label={editLabel}
+              title={editLabel}
+              onClick={onEditClick}
+              className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-[inherit] bg-black/55 text-white opacity-0 outline-none transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Camera aria-hidden="true" />
+            </button>
+          )}
+        </span>
+        {showStatus && (
+          <span
+            role="img"
+            aria-label={statusInfo.label}
+            title={statusInfo.label}
+            style={{ width: dot, height: dot }}
+            className={cn(
+              'absolute rounded-full ring-2 ring-ui-surface',
+              shape === 'circle' ? 'right-0 bottom-0' : '-right-0.5 -bottom-0.5',
+              statusInfo.dot
+            )}
+          />
+        )}
+      </span>
+    )
+  }
+)
+
+ProfileAvatar.displayName = 'ProfileAvatar'

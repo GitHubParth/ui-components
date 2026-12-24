@@ -1,24 +1,26 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { Switch, type SwitchProps } from '../inputs/Switch'
+import { useBoundField } from './useBoundField'
 
-export interface FormikSwitchProps extends Omit<SwitchProps, 'checked' | 'onChange'> {
+export interface FormikSwitchProps extends Omit<SwitchProps, 'name' | 'checked' | 'defaultChecked'> {
   name: string
 }
 
-export const FormikSwitch: React.FC<FormikSwitchProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField({ name, type: 'checkbox' })
-  const hasError = Boolean(meta.touched && meta.error)
-
+export const FormikSwitch = forwardRef<HTMLButtonElement, FormikSwitchProps>(({ name, onChange, error, ...props }, ref) => {
+  const bound = useBoundField<boolean>(name, error)
   return (
     <Switch
       {...props}
-      checked={Boolean(field.value)}
+      ref={ref}
+      name={name}
+      checked={Boolean(bound.value)}
+      error={bound.error}
       onChange={(checked) => {
-        helpers.setValue(checked)
-        helpers.setTouched(true)
+        bound.set(checked)
+        onChange?.(checked)
       }}
-      error={hasError ? meta.error : props.error}
     />
   )
-}
+})
+
+FormikSwitch.displayName = 'FormikSwitch'

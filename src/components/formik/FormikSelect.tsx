@@ -1,24 +1,32 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { Select, type SelectProps } from '../inputs/Select'
+import { useBoundField } from './useBoundField'
 
-export interface FormikSelectProps extends Omit<SelectProps, 'value' | 'onChange'> {
+export interface FormikSelectProps extends Omit<SelectProps, 'name' | 'value' | 'defaultValue'> {
   name: string
 }
 
-export const FormikSelect: React.FC<FormikSelectProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField(name)
-  const hasError = Boolean(meta.touched && meta.error)
+export const FormikSelect = forwardRef<HTMLButtonElement, FormikSelectProps>(
+  ({ name, onChange, onOpenChange, error, ...props }, ref) => {
+    const bound = useBoundField<string>(name, error)
+    return (
+      <Select
+        {...props}
+        ref={ref}
+        name={name}
+        value={bound.value ?? ''}
+        error={bound.error}
+        onChange={(value, option) => {
+          bound.set(value)
+          onChange?.(value, option)
+        }}
+        onOpenChange={(open) => {
+          bound.settle(open)
+          onOpenChange?.(open)
+        }}
+      />
+    )
+  }
+)
 
-  return (
-    <Select
-      {...props}
-      value={field.value}
-      onChange={(val) => {
-        helpers.setValue(val)
-        helpers.setTouched(true)
-      }}
-      error={hasError ? meta.error : props.error}
-    />
-  )
-}
+FormikSelect.displayName = 'FormikSelect'

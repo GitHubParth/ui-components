@@ -1,56 +1,41 @@
-import React, { forwardRef } from 'react'
-import type { ButtonVariant, ButtonSize } from './Button'
+import React, { forwardRef, useId } from 'react'
 import { Loader2 } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { TooltipBubble } from '../internal/Tooltip'
+import { useForwardedRef } from '../internal/useForwardedRef'
+import { useTooltip } from '../internal/useTooltip'
+import { BUTTON_BASE, BUTTON_VARIANTS, type ButtonSize, type ButtonVariant } from './variants'
 
-export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface IconButtonOwnProps {
   icon: React.ReactNode
   variant?: ButtonVariant
   size?: ButtonSize
   isLoading?: boolean
   shape?: 'circle' | 'square' | 'rounded'
-  tooltip?: string
+  tooltip?: React.ReactNode
+  tooltipSide?: 'top' | 'bottom' | 'left' | 'right'
+  /** Milliseconds of hover before the tooltip shows. Keyboard focus shows it at once. */
+  tooltipDelay?: number
+  /** Accessible name. Falls back to `aria-label`, then to a string `tooltip`. */
   ariaLabel?: string
+  /** Small counter or dot in the top corner. `true` draws a dot. */
+  badge?: number | string | boolean
 }
 
-const VARIANT_MAP: Record<ButtonVariant, string> = {
-  default:
-    'bg-slate-900 text-slate-50 shadow-xs hover:bg-slate-900/90 dark:bg-slate-50 dark:text-slate-900 dark:hover:bg-slate-50/90 border border-transparent',
-  primary:
-    'bg-blue-600 text-white shadow-xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 border border-transparent focus-visible:ring-blue-500',
-  destructive:
-    'bg-rose-600 text-white shadow-xs hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 border border-transparent focus-visible:ring-rose-500',
-  danger:
-    'bg-rose-600 text-white shadow-xs hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 border border-transparent focus-visible:ring-rose-500',
-  outline:
-    'border border-slate-200 bg-white shadow-xs hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-800 dark:hover:text-slate-50 text-slate-700 dark:text-slate-200',
-  secondary:
-    'bg-slate-100 text-slate-900 shadow-xs hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-700/80 border border-transparent',
-  ghost:
-    'hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-50 text-slate-600 dark:text-slate-400 border border-transparent',
-  link:
-    'text-blue-600 underline-offset-4 hover:underline dark:text-blue-400 p-0 h-auto font-medium shadow-none border-none bg-transparent',
-  info:
-    'bg-sky-600 text-white shadow-xs hover:bg-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 border border-transparent focus-visible:ring-sky-500',
-  glass:
-    'bg-slate-800/60 backdrop-blur-md border border-slate-700/60 text-slate-100 hover:bg-slate-800/80 shadow-xs',
-  shimmer:
-    'relative bg-slate-900 text-slate-100 border border-slate-800 hover:border-slate-700 shadow-xs overflow-hidden dark:bg-slate-950',
+export interface IconButtonProps
+  extends IconButtonOwnProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, keyof IconButtonOwnProps> {}
+
+const SIZE: Record<ButtonSize, string> = {
+  xs: 'size-7 [&_svg]:size-3.5',
+  sm: 'size-8 [&_svg]:size-4',
+  default: 'size-9 [&_svg]:size-4',
+  md: 'size-9 [&_svg]:size-4',
+  icon: 'size-9 [&_svg]:size-4',
+  lg: 'size-11 [&_svg]:size-5',
 }
 
-const SIZE_STYLES: Record<ButtonSize, { box: string; iconSize: string }> = {
-  default: { box: 'w-9 h-9', iconSize: 'w-4 h-4' },
-  icon: { box: 'w-9 h-9', iconSize: 'w-4 h-4' },
-  xs: { box: 'w-7 h-7', iconSize: 'w-3.5 h-3.5' },
-  sm: { box: 'w-8 h-8', iconSize: 'w-3.5 h-3.5' },
-  md: { box: 'w-9 h-9', iconSize: 'w-4 h-4' },
-  lg: { box: 'w-10.5 h-10.5', iconSize: 'w-5 h-5' },
-}
-
-const SHAPE_STYLES = {
-  circle: 'rounded-full',
-  square: 'rounded-none',
-  rounded: 'rounded-md',
-}
+const SHAPE = { circle: 'rounded-full', square: 'rounded-none', rounded: 'rounded-ui' }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
   (
@@ -61,44 +46,86 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
       shape = 'rounded',
       isLoading = false,
       tooltip,
+      tooltipSide = 'top',
+      tooltipDelay = 300,
       ariaLabel,
+      badge,
       disabled,
-      className = '',
+      className,
       type = 'button',
+      onPointerEnter,
+      onPointerLeave,
+      onFocus,
+      onBlur,
+      onClick,
       ...props
     },
     ref
   ) => {
-    const isDisabled = disabled || isLoading
-    const variantClass = VARIANT_MAP[variant] || VARIANT_MAP.secondary
-    const sizeConfig = SIZE_STYLES[size] || SIZE_STYLES.default
-    const shapeClass = SHAPE_STYLES[shape] || SHAPE_STYLES.rounded
-
-    const label = ariaLabel || tooltip || 'Action button'
+    const ownRef = useForwardedRef<HTMLButtonElement>(ref)
+    const tipId = useId()
+    const inactive = disabled || isLoading
+    const tip = useTooltip(Boolean(tooltip) && !inactive, tooltipDelay)
 
     return (
-      <div className="relative inline-flex group/tooltip">
+      <>
         <button
-          ref={ref}
-          type={type}
-          disabled={isDisabled}
-          aria-label={label}
-          className={`inline-flex items-center justify-center transition-all duration-150 outline-none select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 active:scale-[0.98] shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none ${sizeConfig.box} ${shapeClass} ${variantClass} ${className}`}
           {...props}
+          ref={ownRef}
+          type={type}
+          disabled={inactive}
+          aria-label={
+            ariaLabel ?? props['aria-label'] ?? (typeof tooltip === 'string' ? tooltip : 'Action button')
+          }
+          aria-describedby={[props['aria-describedby'], tip.visible && tipId].filter(Boolean).join(' ') || undefined}
+          aria-busy={isLoading || undefined}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') tip.showSoon()
+            onPointerEnter?.(e)
+          }}
+          onPointerLeave={(e) => {
+            tip.hide()
+            onPointerLeave?.(e)
+          }}
+          onFocus={(e) => {
+            if (e.currentTarget.matches(':focus-visible')) tip.showNow()
+            onFocus?.(e)
+          }}
+          onBlur={(e) => {
+            tip.hide()
+            onBlur?.(e)
+          }}
+          onClick={(e) => {
+            tip.hide()
+            onClick?.(e)
+          }}
+          className={cn(
+            BUTTON_BASE,
+            BUTTON_VARIANTS[variant] ?? BUTTON_VARIANTS.secondary,
+            SIZE[size] ?? SIZE.default,
+            SHAPE[shape],
+            badge && 'overflow-visible',
+            className
+          )}
         >
-          {isLoading ? (
-            <Loader2 className={`${sizeConfig.iconSize} animate-spin text-current`} />
-          ) : (
-            icon
+          {isLoading ? <Loader2 aria-hidden="true" className="animate-spin" /> : icon}
+          {badge && (
+            <span
+              className={cn(
+                'absolute rounded-full bg-ui-danger text-[10px] leading-4 font-semibold text-white tabular-nums ring-2 ring-ui-surface',
+                badge === true ? '-top-0.5 -right-0.5 size-2' : '-top-1.5 -right-1.5 h-4 min-w-4 px-1 text-center'
+              )}
+            >
+              {badge === true ? null : badge}
+            </span>
           )}
         </button>
-
-        {tooltip && !isDisabled && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-950 text-slate-100 text-xs font-medium rounded-md whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 transition-opacity pointer-events-none z-50 border border-slate-800 shadow-md">
+        {tip.visible && (
+          <TooltipBubble id={tipId} side={tooltipSide} anchorRef={ownRef}>
             {tooltip}
-          </div>
+          </TooltipBubble>
         )}
-      </div>
+      </>
     )
   }
 )

@@ -1,24 +1,26 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { Checkbox, type CheckboxProps } from '../inputs/Checkbox'
+import { useBoundField } from './useBoundField'
 
-export interface FormikCheckboxProps extends Omit<CheckboxProps, 'checked' | 'onChange'> {
+export interface FormikCheckboxProps extends Omit<CheckboxProps, 'name' | 'checked' | 'defaultChecked'> {
   name: string
 }
 
-export const FormikCheckbox: React.FC<FormikCheckboxProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField({ name, type: 'checkbox' })
-  const hasError = Boolean(meta.touched && meta.error)
-
+export const FormikCheckbox = forwardRef<HTMLInputElement, FormikCheckboxProps>(({ name, onChange, error, ...props }, ref) => {
+  const bound = useBoundField<boolean>(name, error)
   return (
     <Checkbox
       {...props}
-      checked={Boolean(field.value)}
-      onChange={(checked) => {
-        helpers.setValue(checked)
-        helpers.setTouched(true)
+      ref={ref}
+      name={name}
+      checked={Boolean(bound.value)}
+      error={bound.error}
+      onChange={(checked, event) => {
+        bound.set(checked)
+        onChange?.(checked, event)
       }}
-      error={hasError ? meta.error : props.error}
     />
   )
-}
+})
+
+FormikCheckbox.displayName = 'FormikCheckbox'

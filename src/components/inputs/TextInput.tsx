@@ -1,138 +1,134 @@
-import React, { forwardRef, useState } from 'react'
-import { Eye, EyeOff, AlertCircle, XCircle } from 'lucide-react'
+import React, { forwardRef, useId, useState } from 'react'
+import { Eye, EyeOff, Loader2, X } from 'lucide-react'
+import { cn } from '../internal/cn'
+import { Field } from '../internal/Field'
+import { splitFieldProps } from '../internal/fieldProps'
+import { controlClass, INNER_BUTTON, type ControlProps, type FieldProps } from '../internal/fieldStyles'
+import { useForwardedRef } from '../internal/useForwardedRef'
 
-export interface TextInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label?: string
-  helperText?: string
-  error?: string
-  required?: boolean
+export interface TextInputOwnProps extends FieldProps, ControlProps {
   leftIcon?: React.ReactNode
   rightIcon?: React.ReactNode
+  /** Fixed text or element before the value, e.g. `https://`. */
+  prefix?: React.ReactNode
+  /** Fixed text or element after the value, e.g. `.com` or `USD`. */
+  suffix?: React.ReactNode
   clearable?: boolean
   onClear?: () => void
-  containerClassName?: string
-  labelClassName?: string
+  isLoading?: boolean
   inputClassName?: string
-  errorClassName?: string
+  /** The native numeric `size` attribute, which `size` replaces here. */
+  htmlSize?: number
 }
 
-export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
-  (
-    {
-      label,
-      helperText,
-      error,
-      required,
-      leftIcon,
-      rightIcon,
-      clearable,
-      onClear,
-      type = 'text',
-      className = '',
-      containerClassName = '',
-      labelClassName = '',
-      inputClassName = '',
-      errorClassName = '',
-      disabled,
-      id,
-      value,
-      ...props
-    },
-    ref
-  ) => {
-    const [showPassword, setShowPassword] = useState(false)
-    const isPassword = type === 'password'
-    const inputType = isPassword ? (showPassword ? 'text' : 'password') : type
-    const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined)
-    const hasValue = value !== undefined && value !== ''
+export interface TextInputProps
+  extends TextInputOwnProps,
+    Omit<React.InputHTMLAttributes<HTMLInputElement>, keyof TextInputOwnProps> {}
 
-    return (
-      <div className={`flex flex-col gap-1.5 w-full text-left ${containerClassName}`}>
-        {label && (
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor={inputId}
-              className={`text-xs font-medium text-slate-300 flex items-center gap-1 select-none tracking-wide ${
-                disabled ? 'opacity-60 cursor-not-allowed' : ''
-              } ${labelClassName}`}
-            >
-              {label}
-              {required && <span className="text-rose-400 font-semibold ml-0.5">*</span>}
-            </label>
-          </div>
-        )}
+const ICON_SLOT = 'inline-flex shrink-0 items-center text-ui-ink-3 [&_svg]:size-4'
 
-        <div className="relative flex items-center group">
-          {leftIcon && (
-            <div className="absolute left-3 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-400 transition-colors duration-200">
-              {leftIcon}
-            </div>
-          )}
+export const TextInput = forwardRef<HTMLInputElement, TextInputProps>((props, ref) => {
+  const autoId = useId()
+  const id = props.id ?? autoId
+  const { field, aria, control } = splitFieldProps(props, id)
+  const {
+    leftIcon,
+    rightIcon,
+    prefix,
+    suffix,
+    clearable,
+    onClear,
+    isLoading,
+    size,
+    variant,
+    htmlSize,
+    type = 'text',
+    className,
+    inputClassName,
+    onChange,
+    ...rest
+  } = control
 
-          <input
-            ref={ref}
-            id={inputId}
-            type={inputType}
-            disabled={disabled}
-            value={value}
-            aria-invalid={!!error}
-            className={`w-full bg-slate-900/80 text-slate-100 text-xs sm:text-sm rounded-lg border px-3.5 py-2.5 transition-all duration-200 outline-none placeholder:text-slate-500 shadow-xs border-slate-800 hover:border-slate-700 focus:border-blue-500/80 focus:ring-3 focus:ring-blue-500/15 focus:bg-slate-900 ${
-              leftIcon ? 'pl-9.5' : ''
-            } ${rightIcon || isPassword || (clearable && hasValue && !disabled && !isPassword && onClear) ? 'pr-9.5' : ''} ${
-              error
-                ? 'border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/20 text-rose-50 placeholder:text-rose-300/40 bg-rose-950/10'
-                : ''
-            } ${
-              disabled
-                ? 'opacity-50 cursor-not-allowed bg-slate-900/40 border-slate-800/60 text-slate-500 shadow-none'
-                : ''
-            } ${inputClassName} ${className}`}
-            {...props}
-          />
+  const ownRef = useForwardedRef<HTMLInputElement>(ref)
+  const [revealed, setRevealed] = useState(false)
+  const [typed, setTyped] = useState(Boolean(rest.defaultValue))
 
-          {clearable && hasValue && !disabled && !isPassword && onClear && (
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={onClear}
-              className="absolute right-3 p-1 rounded-md text-slate-500 hover:text-slate-300 hover:bg-slate-800/60 focus:outline-none transition-colors"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-            </button>
-          )}
+  const isPassword = type === 'password'
+  const hasValue = rest.value !== undefined ? rest.value !== '' && rest.value !== null : typed
+  const showClear = clearable && hasValue && !field.disabled && !rest.readOnly && !isPassword
 
-          {isPassword && (
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 focus:outline-none transition-colors"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          )}
-
-          {!isPassword && !clearable && rightIcon && (
-            <div className="absolute right-3 flex items-center pointer-events-none text-slate-400">
-              {rightIcon}
-            </div>
-          )}
-        </div>
-
-        {error ? (
-          <div
-            className={`flex items-center gap-1.5 text-xs text-rose-400 font-medium animate-fadeIn pt-0.5 ${errorClassName}`}
-          >
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        ) : helperText ? (
-          <p className="text-xs text-slate-500 pt-0.5 leading-normal">{helperText}</p>
-        ) : null}
-      </div>
-    )
+  const clear = () => {
+    const input = ownRef.current
+    if (input && onClear === undefined) {
+      // No handler given: behave as if the user emptied the field, so `onChange` still fires.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    } else {
+      if (input && rest.value === undefined) input.value = ''
+      setTyped(false)
+      onClear?.()
+    }
+    input?.focus()
   }
-)
+
+  return (
+    <Field {...field}>
+      <div
+        className={cn(
+          controlClass({ size, variant, invalid: Boolean(field.error), disabled: field.disabled }),
+          'flex cursor-text items-center gap-2 py-0 focus-within:border-ui-accent focus-within:ring-3 focus-within:ring-ui-accent/20',
+          field.error && 'focus-within:border-ui-danger focus-within:ring-ui-danger/20',
+          inputClassName,
+          className
+        )}
+        onPointerDown={(e) => {
+          // Clicking an icon, prefix or the padding should land the caret in the field.
+          if (e.target instanceof Element && !e.target.closest('input,button,a')) {
+            e.preventDefault()
+            ownRef.current?.focus()
+          }
+        }}
+      >
+        {leftIcon && <span className={ICON_SLOT}>{leftIcon}</span>}
+        {prefix && <span className="shrink-0 text-ui-ink-3 select-none">{prefix}</span>}
+        <input
+          {...rest}
+          {...aria}
+          ref={ownRef}
+          id={id}
+          type={isPassword && revealed ? 'text' : type}
+          size={htmlSize}
+          required={field.required}
+          disabled={field.disabled}
+          onChange={(e) => {
+            setTyped(e.target.value !== '')
+            onChange?.(e)
+          }}
+          className="min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 text-inherit outline-none placeholder:text-ui-ink-3 disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:hidden"
+        />
+        {isLoading && <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-ui-ink-3" />}
+        {showClear && (
+          <button type="button" onClick={clear} aria-label="Clear" className={cn(INNER_BUTTON, '-mr-1')}>
+            <X className="size-3.5" />
+          </button>
+        )}
+        {suffix && <span className="shrink-0 text-ui-ink-3 select-none">{suffix}</span>}
+        {rightIcon && !isPassword && <span className={ICON_SLOT}>{rightIcon}</span>}
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setRevealed((r) => !r)}
+            disabled={field.disabled}
+            aria-label={revealed ? 'Hide password' : 'Show password'}
+            aria-pressed={revealed}
+            className={cn(INNER_BUTTON, '-mr-1')}
+          >
+            {revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        )}
+      </div>
+    </Field>
+  )
+})
 
 TextInput.displayName = 'TextInput'

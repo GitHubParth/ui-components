@@ -1,24 +1,30 @@
-import React from 'react'
-import { useField } from 'formik'
+import { forwardRef } from 'react'
 import { FileUpload, type FileUploadProps } from '../inputs/FileUpload'
+import { useBoundField } from './useBoundField'
 
-export interface FormikFileUploadProps extends Omit<FileUploadProps, 'value' | 'onChange'> {
+export interface FormikFileUploadProps extends Omit<FileUploadProps, 'name' | 'value' | 'defaultValue'> {
   name: string
 }
 
-export const FormikFileUpload: React.FC<FormikFileUploadProps> = ({ name, ...props }) => {
-  const [field, meta, helpers] = useField(name)
-  const hasError = Boolean(meta.touched && meta.error)
+const NONE: File[] = []
 
-  return (
-    <FileUpload
-      {...props}
-      value={field.value || []}
-      onChange={(files) => {
-        helpers.setValue(files)
-        helpers.setTouched(true)
-      }}
-      error={hasError ? (meta.error as string) : props.error}
-    />
-  )
-}
+export const FormikFileUpload = forwardRef<HTMLInputElement, FormikFileUploadProps>(
+  ({ name, onChange, error, ...props }, ref) => {
+    const bound = useBoundField<File[]>(name, error)
+    return (
+      <FileUpload
+        {...props}
+        ref={ref}
+        name={name}
+        value={bound.value ?? NONE}
+        error={bound.error}
+        onChange={(files) => {
+          bound.set(files)
+          onChange?.(files)
+        }}
+      />
+    )
+  }
+)
+
+FormikFileUpload.displayName = 'FormikFileUpload'

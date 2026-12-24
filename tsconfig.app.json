@@ -7,6 +7,10 @@
     "types": ["vite/client"],
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
+    "paths": {
+      "@thepadhiar/ui-components": ["./src/index.ts"],
+      "@thepadhiar/ui-components/formik": ["./src/formik.ts"]
+    },
 
     /* Bundler mode */
     "moduleResolution": "bundler",

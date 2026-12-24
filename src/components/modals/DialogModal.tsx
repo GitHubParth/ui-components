@@ -1,96 +1,72 @@
 import React from 'react'
-import { Modal } from './Modal'
+import { Check, CircleHelp, Info, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { Button, type ButtonVariant } from '../buttons/Button'
-import { Sparkles, Check, AlertCircle, HelpCircle, ShieldAlert } from 'lucide-react'
+import { Modal, type ModalProps } from './Modal'
+import { ModalIcon, type ModalTone } from './ModalIcon'
 
-export interface DialogModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onConfirm: () => void
-  title: string
-  description?: string
+export interface DialogModalOwnProps {
+  /** Return a promise to have the button show its own loading state until it settles. */
+  onConfirm: () => void | Promise<unknown>
+  title: React.ReactNode
+  /** Overrides the icon that comes with `iconType`. `null` removes it. */
   icon?: React.ReactNode
   iconType?: 'success' | 'warning' | 'info' | 'danger' | 'custom'
-  children?: React.ReactNode
-  confirmText?: string
-  cancelText?: string
+  confirmText?: React.ReactNode
+  cancelText?: React.ReactNode
   confirmVariant?: ButtonVariant
   isLoading?: boolean
+  confirmDisabled?: boolean
 }
 
-const ICON_THEMES = {
-  success: {
-    bg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
-    icon: <Check className="w-5 h-5" />,
-  },
-  warning: {
-    bg: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
-    icon: <AlertCircle className="w-5 h-5" />,
-  },
-  info: {
-    bg: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
-    icon: <HelpCircle className="w-5 h-5" />,
-  },
-  danger: {
-    bg: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
-    icon: <ShieldAlert className="w-5 h-5" />,
-  },
-  custom: {
-    bg: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
-    icon: <Sparkles className="w-5 h-5" />,
-  },
+export interface DialogModalProps
+  extends DialogModalOwnProps,
+    Omit<ModalProps, keyof DialogModalOwnProps> {}
+
+const THEME: Record<NonNullable<DialogModalOwnProps['iconType']>, { tone: ModalTone; icon: React.ReactNode }> = {
+  success: { tone: 'success', icon: <Check /> },
+  warning: { tone: 'warning', icon: <TriangleAlert /> },
+  info: { tone: 'info', icon: <Info /> },
+  danger: { tone: 'danger', icon: <ShieldAlert /> },
+  custom: { tone: 'accent', icon: <CircleHelp /> },
 }
 
 export const DialogModal: React.FC<DialogModalProps> = ({
-  isOpen,
-  onClose,
   onConfirm,
-  title,
-  description,
   icon,
   iconType = 'custom',
-  children,
   confirmText = 'Confirm',
   cancelText = 'Cancel',
-  confirmVariant = 'primary',
+  confirmVariant = iconType === 'danger' ? 'danger' : 'primary',
   isLoading = false,
+  confirmDisabled = false,
+  footer,
+  onClose,
+  ...props
 }) => {
-  const theme = ICON_THEMES[iconType] || ICON_THEMES.custom
-  const renderedIcon = icon || theme.icon
-
+  const theme = THEME[iconType] ?? THEME.custom
   return (
     <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      size="md"
-      title={
-        <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${theme.bg}`}>
-            {renderedIcon}
-          </div>
-          <div>
-            <h3 className="font-bold text-white text-base sm:text-lg">{title}</h3>
-            {description && <p className="text-xs text-slate-400 mt-0.5">{description}</p>}
-          </div>
-        </div>
-      }
+      {...props}
+      onClose={() => !isLoading && onClose()}
+      icon={icon === null ? undefined : <ModalIcon tone={theme.tone}>{icon ?? theme.icon}</ModalIcon>}
       footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={isLoading} size="sm">
-            {cancelText}
-          </Button>
-          <Button
-            variant={confirmVariant}
-            onClick={onConfirm}
-            isLoading={isLoading}
-            size="sm"
-          >
-            {confirmText}
-          </Button>
-        </>
+        footer ?? (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={isLoading}>
+              {cancelText}
+            </Button>
+            <Button
+              variant={confirmVariant}
+              onClick={() => onConfirm()}
+              autoLoading
+              isLoading={isLoading}
+              disabled={confirmDisabled}
+            >
+              {confirmText}
+            </Button>
+          </>
+        )
       }
-    >
-      {children}
-    </Modal>
+    />
   )
 }
